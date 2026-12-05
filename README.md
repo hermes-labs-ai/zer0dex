@@ -38,9 +38,12 @@ zer0dex init
 zer0dex seed --source MEMORY.md
 zer0dex serve --background
 zer0dex query "Where does Project Atlas deploy?"
+cat MEMORY.md
 ```
 
-The last command returns matching stored memories if extraction and retrieval succeeded. Run `zer0dex stop` when finished. The configuration and store live in the current directory (`.zer0dex.json` and `.zer0dex/`); use a disposable directory for a trial. If `check` fails, confirm that Ollama is running and both models were pulled before seeding.
+The query returns matching stored memories if extraction and retrieval succeeded. The extraction model can change or add details, so compare the retrieved facts with the original `MEMORY.md` before using them.
+
+Run `zer0dex stop` when finished. The configuration and store live in the current directory (`.zer0dex.json` and `.zer0dex/`); use a disposable directory for a trial. If `check` fails, confirm that Ollama is running and both models were pulled before seeding.
 
 ## How the two layers work
 
