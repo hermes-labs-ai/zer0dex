@@ -4,12 +4,12 @@
   "name": "zer0dex",
   "description": "Developer-preview local memory for AI agents: a readable markdown index paired with semantic retrieval from a local vector store, for long-running agents that need recall without forcing every detail into the prompt.",
   "codeRepository": "https://github.com/hermes-labs-ai/zer0dex",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "license": "https://spdx.org/licenses/Apache-2.0",
   "programmingLanguage": "Python",
   "runtimePlatform": "Python >=3.11",
   "identifier": [
-    "https://pypi.org/project/zer0dex/0.1.2/"
+    "https://pypi.org/project/zer0dex/0.1.3/"
   ],
   "author": [{"@type": "Person", "givenName": "Rolando", "familyName": "Bosch Rodriguez", "identifier": "https://orcid.org/0009-0005-4896-1112"}],
   "url": "https://pypi.org/project/zer0dex/",

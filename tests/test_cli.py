@@ -1,9 +1,11 @@
 """Tests for zer0dex CLI — config, parsing, and check command."""
 import argparse
 import json
+import os
 import subprocess
 import sys
 import threading
+from io import BytesIO
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from zer0dex import cli
 from zer0dex.cli import load_config, positive_int, save_config
+from zer0dex.proxy import normalize_loopback_no_proxy
 from zer0dex.server import Mem0Handler
 
 
@@ -21,6 +24,35 @@ from zer0dex.server import Mem0Handler
 def tmp_workdir(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     return tmp_path
+
+
+@pytest.fixture
+def clean_no_proxy(monkeypatch):
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.mark.parametrize("variable", ["NO_PROXY", "no_proxy"])
+def test_normalize_loopback_no_proxy_preserves_other_entries(variable, clean_no_proxy, monkeypatch):
+    original = "localhost, [::1] ,example.invalid,,::1,[::1]:3000,[2001:db8::1]"
+    monkeypatch.setenv(variable, original)
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")
+    normalize_loopback_no_proxy()
+    assert os.environ[variable] == original.replace(" [::1] ", " ::1 ")
+    assert os.environ["HTTP_PROXY"] == "http://127.0.0.1:9"
+
+
+@pytest.mark.parametrize("command", ["seed", "serve"])
+def test_cli_normalizes_loopback_before_startup(command, clean_no_proxy, monkeypatch):
+    monkeypatch.setenv("NO_PROXY", "localhost,[::1]")
+
+    def startup(_args):
+        assert os.environ["NO_PROXY"] == "localhost,::1"
+
+    monkeypatch.setattr(cli, f"cmd_{command}", startup)
+    options = ["--source", "notes.md"] if command == "seed" else []
+    monkeypatch.setattr(sys, "argv", ["zer0dex", command, *options])
+    cli.main()
 
 
 class TestConfig:
@@ -40,6 +72,14 @@ class TestConfig:
 
 
 class TestCLIParsing:
+    def test_raw_script_help_without_install(self, tmp_path):
+        result = subprocess.run(
+            [sys.executable, "-E", "-S", str(Path(cli.__file__)), "--help"],
+            cwd=tmp_path, capture_output=True, text=True,
+        )
+        assert result.returncode == 0, result.stderr
+        assert "zer0dex" in result.stdout
+
     def test_help_exits_zero(self):
         result = subprocess.run(
             [sys.executable, "-m", "zer0dex.cli", "--help"],
@@ -158,6 +198,25 @@ class TestCheck:
         assert exit_info.value.code == 1
         assert "Python package 'ollama' is not installed" in capsys.readouterr().out
 
+    def test_check_keeps_ipv6_bypass_for_tags_lookup(self, tmp_workdir, clean_no_proxy, monkeypatch):
+        save_config({"ollama_url": "http://[::1]:11434"})
+        monkeypatch.setenv("NO_PROXY", "[::1]")
+
+        def read_tags(url, timeout):
+            assert url == "http://[::1]:11434/api/tags"
+            assert cli.urllib.request.proxy_bypass_environment("[::1]:11434")
+            return BytesIO(b'{"models": [{"name": "mistral:7b"}, {"name": "nomic-embed-text"}]}')
+
+        def import_ollama():
+            assert os.environ["NO_PROXY"] == "::1"
+            return True
+
+        monkeypatch.setattr(cli.urllib.request, "urlopen", read_tags)
+        monkeypatch.setitem(sys.modules, "mem0", SimpleNamespace())
+        monkeypatch.setitem(sys.modules, "chromadb", SimpleNamespace())
+        monkeypatch.setattr(cli, "require_ollama_client", import_ollama)
+        cli.cmd_check(SimpleNamespace())
+
 
 class TestRuntimePrerequisites:
     def test_query_limit_must_be_positive(self):
@@ -165,6 +224,18 @@ class TestRuntimePrerequisites:
             positive_int("0")
 
         assert positive_int("3") == 3
+
+    def test_standalone_seed_handles_missing_dependency_without_install(self, tmp_path):
+        source = tmp_path / "memory.md"
+        source.write_text("# Memory\nA fixture for standalone startup.\n")
+        script = Path(cli.__file__).with_name("seed.py")
+        result = subprocess.run(
+            [sys.executable, "-E", "-S", str(script), "--source", str(source)],
+            cwd=tmp_path, capture_output=True, text=True,
+        )
+        assert result.returncode == 1
+        assert "Python package 'ollama' is not installed" in result.stderr
+        assert "Traceback" not in result.stderr
 
     def test_seed_dry_run_does_not_need_runtime_clients(self, tmp_workdir, monkeypatch, capsys):
         source = tmp_workdir / "memory.md"

@@ -26,6 +26,11 @@ import urllib.error
 from importlib.metadata import PackageNotFoundError, version as _pkg_version
 from pathlib import Path
 
+if __package__:
+    from .proxy import normalize_loopback_no_proxy
+else:
+    from proxy import normalize_loopback_no_proxy
+
 try:
     __version__ = _pkg_version("zer0dex")
 except PackageNotFoundError:
@@ -325,6 +330,9 @@ def cmd_check(args):
         print(f"❌ Model check skipped: {llm_model}")
         all_ok = False
 
+    # urllib recognizes bracketed IPv6 bypass entries; HTTPX uses the bare form.
+    normalize_loopback_no_proxy()
+
     # 3. mem0ai importable
     try:
         import mem0  # noqa: F401
@@ -600,6 +608,9 @@ def main():
     if not args.command:
         parser.print_help()
         sys.exit(1)
+
+    if args.command in ("seed", "serve"):
+        normalize_loopback_no_proxy()
 
     commands = {
         "check": cmd_check,
