@@ -72,13 +72,15 @@ class TestConfig:
 
 
 class TestCLIParsing:
-    def test_raw_script_help_without_install(self, tmp_path):
+    @pytest.mark.parametrize("script_name", ["cli.py", "seed.py", "server.py"])
+    def test_raw_script_help_without_install(self, script_name, tmp_path):
+        script = Path(cli.__file__).with_name(script_name)
         result = subprocess.run(
-            [sys.executable, "-E", "-S", str(Path(cli.__file__)), "--help"],
+            [sys.executable, "-E", "-S", str(script), "--help"],
             cwd=tmp_path, capture_output=True, text=True,
         )
         assert result.returncode == 0, result.stderr
-        assert "zer0dex" in result.stdout
+        assert "usage:" in result.stdout
 
     def test_help_exits_zero(self):
         result = subprocess.run(

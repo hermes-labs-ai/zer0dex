@@ -19,8 +19,12 @@ import secrets
 import sys
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
-from zer0dex.proxy import normalize_loopback_no_proxy
-from zer0dex.seed import get_all_for_user, search_for_user
+if __package__:
+    from .proxy import normalize_loopback_no_proxy
+    from .seed import get_all_for_user, search_for_user
+else:
+    from proxy import normalize_loopback_no_proxy
+    from seed import get_all_for_user, search_for_user
 
 
 def build_config(args):
