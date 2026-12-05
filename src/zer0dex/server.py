@@ -19,12 +19,12 @@ import secrets
 import sys
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
-try:
-    from mem0 import Memory
-except ImportError:
-    Memory = None
-
-from zer0dex.seed import get_all_for_user, search_for_user
+if __package__:
+    from .proxy import normalize_loopback_no_proxy
+    from .seed import get_all_for_user, search_for_user
+else:
+    from proxy import normalize_loopback_no_proxy
+    from seed import get_all_for_user, search_for_user
 
 
 def build_config(args):
@@ -157,7 +157,10 @@ def main():
     parser.add_argument("--instance-token", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
-    if Memory is None:
+    normalize_loopback_no_proxy()
+    try:
+        from mem0 import Memory
+    except ImportError:
         print("Error: mem0ai not installed. Run: pip install mem0ai", file=sys.stderr)
         return 1
     try:

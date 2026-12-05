@@ -149,6 +149,12 @@ def main():
         print("\n[DRY RUN] Would seed the above chunks. Exiting.")
         sys.exit(0)
 
+    if __package__:
+        from .proxy import normalize_loopback_no_proxy
+    else:
+        from proxy import normalize_loopback_no_proxy
+
+    normalize_loopback_no_proxy()
     try:
         import ollama  # noqa: F401
     except ImportError:

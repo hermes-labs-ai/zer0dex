@@ -2,7 +2,15 @@
 
 All notable changes to zer0dex are documented here.
 
-## [0.1.2] - Unreleased
+## [0.1.3] - 2026-12-05
+
+### Fixed
+
+- Check, seed, and serve accept a bracketed IPv6 loopback address (`[::1]`)
+  in `NO_PROXY` or `no_proxy`. The command uses the equivalent bare loopback
+  form (`::1`) for the local Ollama client and preserves other proxy entries.
+
+## [0.1.2] - 2026-09-20
 
 ### Added
 - `zer0dex --version` prints the installed package version without starting a
@@ -22,11 +30,6 @@ All notable changes to zer0dex are documented here.
 ### Compatibility
 - Additive within the 0.1.x developer-preview line: no existing command,
   configuration key, or HTTP route changed shape.
-
-### Evidence boundary
-- This preparation records the changes already merged to `main`; it does not
-  create a tag, publish a package, or make a hosted-operation or
-  production-readiness claim.
 
 ## [0.1.1] - 2026-09-09
 

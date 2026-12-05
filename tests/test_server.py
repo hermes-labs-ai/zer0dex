@@ -3,17 +3,13 @@ import json
 import sys
 from io import BytesIO
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-# We can't import server.py at module level because it imports mem0.
-# Instead, test the handler class by patching mem0 before import.
-mock_mem0 = MagicMock()
-with patch.dict("sys.modules", {"mem0": mock_mem0}):
-    from zer0dex.server import Mem0Handler
+from zer0dex.server import Mem0Handler
 
 
 class FakeRequest(BytesIO):
