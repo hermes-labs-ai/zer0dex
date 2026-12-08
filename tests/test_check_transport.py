@@ -3,6 +3,7 @@ import http.client
 import ssl
 import sys
 import urllib.error
+import urllib.response
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -48,4 +49,28 @@ def test_check_reports_transport_failure(error, during_read, message, monkeypatc
     assert any(url in line and message in line for line in output.out.splitlines())
     assert output.out.count("Model check skipped:") == 2
     assert "ollama serve" not in output.out
+    assert not output.err
+
+
+def test_check_rejects_non_http_redirect_before_reading(monkeypatch, capsys):
+    url = "http://localhost:11434"
+
+    class RedirectedResponse(BytesIO):
+        def read(self, *args):
+            pytest.fail("check read a response from an unsupported transport")
+
+    response = urllib.response.addinfourl(RedirectedResponse(), {}, "ftp://localhost/tags")
+    monkeypatch.setattr(cli, "load_config", lambda: {"ollama_url": url})
+    monkeypatch.setattr(cli.urllib.request, "urlopen", lambda *args, **kwargs: response)
+    for module in ("mem0", "chromadb", "ollama"):
+        monkeypatch.setitem(sys.modules, module, SimpleNamespace())
+
+    with pytest.raises(SystemExit) as result:
+        cli.cmd_check(SimpleNamespace())
+
+    assert result.value.code == 1
+    assert response.closed
+    output = capsys.readouterr()
+    assert f"Endpoint at {url} returned an invalid HTTP response" in output.out
+    assert output.out.count("Model check skipped:") == 2
     assert not output.err

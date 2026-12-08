@@ -27,6 +27,7 @@ import time
 import urllib.request
 import urllib.error
 import urllib.parse
+import urllib.response
 from importlib.metadata import PackageNotFoundError, version as _pkg_version
 from pathlib import Path
 
@@ -324,6 +325,9 @@ def ollama_endpoint_origin(url: object) -> str | None:
 def read_ollama_tags(url: str) -> bytes:
     """Read the tags body with a deadline even when data keeps arriving."""
     with urllib.request.urlopen(url, timeout=OLLAMA_CHECK_TIMEOUT) as response:
+        # urllib may follow an HTTP redirect to FTP, which returns addinfourl.
+        if isinstance(response, urllib.response.addinfourl):
+            raise http.client.HTTPException("Ollama tags require an HTTP response")
         if not isinstance(response, http.client.HTTPResponse):
             return response.read()
 
