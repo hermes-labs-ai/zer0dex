@@ -12,6 +12,7 @@ Commands:
   zer0dex add      Add a memory manually
 """
 import argparse
+import http.client
 import json
 import os
 import secrets
@@ -308,13 +309,39 @@ def cmd_check(args):
     all_ok = True
 
     # 1. Ollama running
+    endpoint_error = None
     try:
-        resp = urllib.request.urlopen(f"{ollama_url}/api/tags", timeout=5)
-        tags_data = json.loads(resp.read())
-        print(f"✅ Ollama is running at {ollama_url}")
+        with urllib.request.urlopen(f"{ollama_url}/api/tags", timeout=5) as response:
+            tags_data = json.loads(response.read())
+    except urllib.error.HTTPError as exc:
+        endpoint_error = f"Endpoint at {ollama_url} returned HTTP {exc.code}"
+    except (urllib.error.URLError, TimeoutError) as exc:
+        if isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError):
+            endpoint_error = f"Ollama at {ollama_url} did not respond within 5 seconds"
+        else:
+            endpoint_error = f"Ollama not reachable at {ollama_url}  (run: ollama serve)"
+    except http.client.IncompleteRead:
+        endpoint_error = f"Endpoint at {ollama_url} returned an incomplete response"
+    except ConnectionError:
+        endpoint_error = f"Connection interrupted while reading the response from {ollama_url}"
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        endpoint_error = f"Endpoint at {ollama_url} did not return Ollama JSON"
+    else:
+        models = tags_data.get("models") if isinstance(tags_data, dict) else None
+        if not isinstance(models, list) or any(
+            not isinstance(model, dict) or not isinstance(model.get("name"), str)
+            for model in models
+        ):
+            endpoint_error = f"Endpoint at {ollama_url} did not return Ollama model data"
 
-        # 2. Required models present
-        available = [m.get("name", "") for m in tags_data.get("models", [])]
+    if endpoint_error is not None:
+        print(f"❌ {endpoint_error}")
+        print(f"❌ Model check skipped: {embed_model}")
+        print(f"❌ Model check skipped: {llm_model}")
+        all_ok = False
+    else:
+        print(f"✅ Ollama is running at {ollama_url}")
+        available = [model["name"] for model in models]
         for model in [embed_model, llm_model]:
             # Match by prefix (e.g. "mistral:7b" matches "mistral:7b-instruct")
             found = any(m == model or m.startswith(model.split(":")[0] + ":") for m in available)
@@ -323,12 +350,6 @@ def cmd_check(args):
             else:
                 print(f"❌ Model missing: {model}  (run: ollama pull {model})")
                 all_ok = False
-
-    except urllib.error.URLError:
-        print(f"❌ Ollama not reachable at {ollama_url}  (run: ollama serve)")
-        print(f"❌ Model check skipped: {embed_model}")
-        print(f"❌ Model check skipped: {llm_model}")
-        all_ok = False
 
     # urllib recognizes bracketed IPv6 bypass entries; HTTPX uses the bare form.
     normalize_loopback_no_proxy()

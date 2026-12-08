@@ -5,7 +5,9 @@ import os
 import subprocess
 import sys
 import threading
+import urllib.error
 from io import BytesIO
+from http.client import IncompleteRead
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
@@ -173,6 +175,41 @@ class TestInit:
 
 
 class TestCheck:
+    @pytest.mark.parametrize(("response", "message"), [
+        (TimeoutError("timed out"), "did not respond within"),
+        (urllib.error.URLError(TimeoutError("timed out")), "did not respond within"),
+        (IncompleteRead(b"partial"), "returned an incomplete response"),
+        (ConnectionResetError("reset by peer"), "Connection interrupted"),
+        (urllib.error.HTTPError("/api/tags", 503, "Unavailable", {}, None), "returned HTTP 503"),
+        (b"<html>", "did not return Ollama JSON"),
+        (b"null", "did not return Ollama model data"),
+        (b'{"models": null}', "did not return Ollama model data"),
+        (b'{"models": [1]}', "did not return Ollama model data"),
+        (b'{"models": [{"name": null}]}', "did not return Ollama model data"),
+    ])
+    def test_unusable_tags_response(self, tmp_workdir, monkeypatch, capsys, response, message):
+        url = "http://localhost:18999"
+        save_config({"ollama_url": url})
+
+        class TagsResponse(BytesIO):
+            def read(self, *args):
+                if isinstance(response, (IncompleteRead, ConnectionError)):
+                    raise response
+                return super().read(*args)
+
+        def tags(*args, **kwargs):
+            if isinstance(response, Exception) and not isinstance(response, (IncompleteRead, ConnectionError)):
+                raise response
+            return TagsResponse(response if isinstance(response, bytes) else b"")
+
+        monkeypatch.setattr(cli.urllib.request, "urlopen", tags)
+        with pytest.raises(SystemExit) as result:
+            cli.cmd_check(SimpleNamespace())
+        assert result.value.code == 1
+        output = capsys.readouterr().out
+        assert any(url in line and message in line for line in output.splitlines())
+        assert output.count("Model check skipped:") == 2
+
     def test_check_fails_without_ollama(self, tmp_workdir):
         """check should exit 1 when Ollama isn't running."""
         save_config({"ollama_url": "http://localhost:99999"})
@@ -187,11 +224,8 @@ class TestCheck:
 
     def test_check_requires_python_ollama_client(self, tmp_workdir, monkeypatch, capsys):
         """The mem0 Ollama providers need this extra client at first use."""
-        class TagsResponse:
-            def read(self):
-                return b'{"models": [{"name": "mistral:7b"}, {"name": "nomic-embed-text"}]}'
-
-        monkeypatch.setattr(cli.urllib.request, "urlopen", lambda *args, **kwargs: TagsResponse())
+        response = BytesIO(b'{"models": [{"name": "mistral:7b"}, {"name": "nomic-embed-text"}]}')
+        monkeypatch.setattr(cli.urllib.request, "urlopen", lambda *args, **kwargs: response)
         monkeypatch.setitem(sys.modules, "ollama", None)
 
         with pytest.raises(SystemExit) as exit_info:
