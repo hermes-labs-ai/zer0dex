@@ -173,6 +173,27 @@ class TestInit:
 
 
 class TestCheck:
+    @pytest.mark.parametrize(("timeout", "message"), [
+        (True, "did not respond within"),
+        (False, "did not return Ollama JSON"),
+    ])
+    def test_unusable_tags_response(self, tmp_workdir, monkeypatch, capsys, timeout, message):
+        url = "http://localhost:18999"
+        save_config({"ollama_url": url})
+
+        def tags(*args, **kwargs):
+            if timeout:
+                raise TimeoutError("timed out")
+            return BytesIO(b"<html>")
+
+        monkeypatch.setattr(cli.urllib.request, "urlopen", tags)
+        with pytest.raises(SystemExit) as result:
+            cli.cmd_check(SimpleNamespace())
+        assert result.value.code == 1
+        output = capsys.readouterr().out
+        assert any(url in line and message in line for line in output.splitlines())
+        assert output.count("Model check skipped:") == 2
+
     def test_check_fails_without_ollama(self, tmp_workdir):
         """check should exit 1 when Ollama isn't running."""
         save_config({"ollama_url": "http://localhost:99999"})

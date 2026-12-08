@@ -324,8 +324,13 @@ def cmd_check(args):
                 print(f"❌ Model missing: {model}  (run: ollama pull {model})")
                 all_ok = False
 
-    except urllib.error.URLError:
-        print(f"❌ Ollama not reachable at {ollama_url}  (run: ollama serve)")
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        if isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError):
+            print(f"❌ Ollama at {ollama_url} did not respond within 5 seconds")
+        elif isinstance(exc, (json.JSONDecodeError, UnicodeDecodeError)):
+            print(f"❌ Endpoint at {ollama_url} did not return Ollama JSON")
+        else:
+            print(f"❌ Ollama not reachable at {ollama_url}  (run: ollama serve)")
         print(f"❌ Model check skipped: {embed_model}")
         print(f"❌ Model check skipped: {llm_model}")
         all_ok = False
