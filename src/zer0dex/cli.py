@@ -322,6 +322,8 @@ def cmd_check(args):
             endpoint_error = f"Ollama not reachable at {ollama_url}  (run: ollama serve)"
     except http.client.IncompleteRead:
         endpoint_error = f"Endpoint at {ollama_url} returned an incomplete response"
+    except ConnectionError:
+        endpoint_error = f"Connection interrupted while reading the response from {ollama_url}"
     except (json.JSONDecodeError, UnicodeDecodeError):
         endpoint_error = f"Endpoint at {ollama_url} did not return Ollama JSON"
     else:

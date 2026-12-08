@@ -179,6 +179,7 @@ class TestCheck:
         (TimeoutError("timed out"), "did not respond within"),
         (urllib.error.URLError(TimeoutError("timed out")), "did not respond within"),
         (IncompleteRead(b"partial"), "returned an incomplete response"),
+        (ConnectionResetError("reset by peer"), "Connection interrupted"),
         (urllib.error.HTTPError("/api/tags", 503, "Unavailable", {}, None), "returned HTTP 503"),
         (b"<html>", "did not return Ollama JSON"),
         (b"null", "did not return Ollama model data"),
@@ -192,12 +193,12 @@ class TestCheck:
 
         class TagsResponse(BytesIO):
             def read(self, *args):
-                if isinstance(response, IncompleteRead):
+                if isinstance(response, (IncompleteRead, ConnectionError)):
                     raise response
                 return super().read(*args)
 
         def tags(*args, **kwargs):
-            if isinstance(response, Exception) and not isinstance(response, IncompleteRead):
+            if isinstance(response, Exception) and not isinstance(response, (IncompleteRead, ConnectionError)):
                 raise response
             return TagsResponse(response if isinstance(response, bytes) else b"")
 
