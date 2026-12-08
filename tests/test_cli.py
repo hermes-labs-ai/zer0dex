@@ -177,6 +177,7 @@ class TestInit:
 class TestCheck:
     @pytest.mark.parametrize(("response", "message"), [
         (TimeoutError("timed out"), "did not respond within"),
+        (urllib.error.URLError(ConnectionRefusedError()), "not reachable"),
         (urllib.error.URLError(TimeoutError("timed out")), "did not respond within"),
         (IncompleteRead(b"partial"), "returned an incomplete response"),
         (ConnectionResetError("reset by peer"), "Connection interrupted"),
@@ -210,8 +211,8 @@ class TestCheck:
         assert any(url in line and message in line for line in output.splitlines())
         assert output.count("Model check skipped:") == 2
 
-    def test_check_fails_without_ollama(self, tmp_workdir):
-        """check should exit 1 when Ollama isn't running."""
+    def test_check_fails_with_invalid_ollama_port(self, tmp_workdir):
+        """Reject an invalid port through the CLI entry point."""
         save_config({"ollama_url": "http://localhost:99999"})
         result = subprocess.run(
             [sys.executable, "-m", "zer0dex.cli", "check"],
@@ -220,7 +221,8 @@ class TestCheck:
             env={**__import__("os").environ, "PYTHONPATH": str(Path(__file__).resolve().parent.parent / "src")},
         )
         assert result.returncode == 1
-        assert "not reachable" in result.stdout or "not reachable" in result.stderr
+        assert "Invalid Ollama URL" in result.stdout
+        assert "Traceback" not in result.stderr
 
     def test_check_requires_python_ollama_client(self, tmp_workdir, monkeypatch, capsys):
         """The mem0 Ollama providers need this extra client at first use."""

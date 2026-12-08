@@ -15,6 +15,8 @@ from zer0dex import cli
     pytest.param(http.client.BadStatusLine("invalid status"), False, "invalid HTTP response", id="status"),
     pytest.param(http.client.LineTooLong("header line"), False, "invalid HTTP response", id="header"),
     pytest.param(http.client.LineTooLong("chunk size"), True, "invalid HTTP response", id="chunk"),
+    pytest.param(OSError("read failed"), True, "Could not read", id="read-error"),
+    pytest.param(ValueError("invalid URL"), False, "Could not read", id="url-error"),
     pytest.param(ssl.SSLError("TLS read failed"), True, "TLS failure", id="tls-read"),
     pytest.param(
         urllib.error.URLError(ssl.SSLCertVerificationError("certificate rejected")),

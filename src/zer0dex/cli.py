@@ -304,15 +304,21 @@ def cmd_seed(args):
     print(f"\n✅ Seeded {total} memories. Total in store: {final}")
 
 
-def endpoint_for_display(url: str) -> str:
-    """Identify the endpoint without displaying userinfo, query, or fragment."""
+def ollama_endpoint_origin(url: object) -> str | None:
+    """Return a display-safe origin for an HTTP(S) Ollama endpoint."""
+    if not isinstance(url, str):
+        return None
     try:
         parts = urllib.parse.urlsplit(url)
+        host = parts.hostname
+        if parts.scheme not in ("http", "https") or not host:
+            return None
+        port = parts.port
     except ValueError:
-        return "<invalid URL>"
-    if not parts.netloc:
-        return "<invalid URL>"
-    return parts._replace(netloc=parts.netloc.rsplit("@", 1)[-1], query="", fragment="").geturl()
+        return None
+    host = f"[{host}]" if ":" in host else host
+    authority = f"{host}:{port}" if port is not None else host
+    return f"{parts.scheme}://{authority}"
 
 
 def read_ollama_tags(url: str) -> bytes:
@@ -353,7 +359,7 @@ def cmd_check(args):
     """Validate prerequisites before init or seed."""
     config = load_config()
     ollama_url = config.get("ollama_url", DEFAULT_OLLAMA_URL)
-    ollama_display_url = endpoint_for_display(ollama_url)
+    ollama_display_url = ollama_endpoint_origin(ollama_url)
     llm_model = config.get("llm_model", DEFAULT_LLM_MODEL)
     embed_model = config.get("embed_model", DEFAULT_EMBED_MODEL)
     all_ok = True
@@ -361,6 +367,8 @@ def cmd_check(args):
     # 1. Ollama running
     endpoint_error = None
     try:
+        if ollama_display_url is None:
+            raise ValueError("invalid Ollama URL")
         tags_data = json.loads(read_ollama_tags(f"{ollama_url}/api/tags"))
     except urllib.error.HTTPError as exc:
         endpoint_error = f"Endpoint at {ollama_display_url} returned HTTP {exc.code}"
@@ -382,6 +390,12 @@ def cmd_check(args):
         endpoint_error = f"Endpoint at {ollama_display_url} returned an invalid HTTP response"
     except (json.JSONDecodeError, UnicodeDecodeError):
         endpoint_error = f"Endpoint at {ollama_display_url} did not return Ollama JSON"
+    except (OSError, ValueError):
+        endpoint_error = (
+            "Invalid Ollama URL (expected an HTTP or HTTPS endpoint)"
+            if ollama_display_url is None
+            else f"Could not read the response from {ollama_display_url}"
+        )
     else:
         models = tags_data.get("models") if isinstance(tags_data, dict) else None
         if not isinstance(models, list) or any(
