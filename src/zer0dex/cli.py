@@ -90,7 +90,7 @@ def wait_for_server(port, process, token=None, timeout_seconds=30):
         try:
             response = urllib.request.urlopen(url, timeout=1)
             payload = json.loads(response.read())
-            if payload.get("status") == "ok" and (
+            if isinstance(payload, dict) and payload.get("status") == "ok" and (
                 token is None or managed_server_pid(port, token) == process.pid
             ):
                 return True
