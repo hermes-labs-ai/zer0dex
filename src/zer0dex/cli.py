@@ -18,12 +18,16 @@ import os
 import secrets
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 import urllib.error
+import urllib.parse
+import urllib.response
 from importlib.metadata import PackageNotFoundError, version as _pkg_version
 from pathlib import Path
 
@@ -45,6 +49,7 @@ DEFAULT_LLM_MODEL = "mistral:7b"
 DEFAULT_EMBED_MODEL = "nomic-embed-text"
 DEFAULT_OLLAMA_URL = "http://localhost:11434"
 DEFAULT_USER_ID = "agent"
+OLLAMA_CHECK_TIMEOUT = 5
 
 CONFIG_FILE = ".zer0dex.json"
 
@@ -300,10 +305,65 @@ def cmd_seed(args):
     print(f"\n✅ Seeded {total} memories. Total in store: {final}")
 
 
+def ollama_endpoint_origin(url: object) -> str | None:
+    """Return a display-safe origin for an HTTP(S) Ollama endpoint."""
+    if not isinstance(url, str):
+        return None
+    try:
+        parts = urllib.parse.urlsplit(url)
+        host = parts.hostname
+        if parts.scheme not in ("http", "https") or not host:
+            return None
+        port = parts.port
+    except ValueError:
+        return None
+    host = f"[{host}]" if ":" in host else host
+    authority = f"{host}:{port}" if port is not None else host
+    return f"{parts.scheme}://{authority}"
+
+
+def read_ollama_tags(url: str) -> bytes:
+    """Read the tags body with a deadline even when data keeps arriving."""
+    with urllib.request.urlopen(url, timeout=OLLAMA_CHECK_TIMEOUT) as response:
+        # urllib may follow an HTTP redirect to FTP, which returns addinfourl.
+        if isinstance(response, urllib.response.addinfourl):
+            raise http.client.HTTPException("Ollama tags require an HTTP response")
+        if not isinstance(response, http.client.HTTPResponse):
+            return response.read()
+
+        # urllib leaves the HTTP(S) socket owned by the response's buffered reader.
+        # Shut it down to interrupt all reads, including buffered chunk framing.
+        transport = response.fp.raw._sock
+        deadline = time.monotonic() + OLLAMA_CHECK_TIMEOUT
+
+        def interrupt_read() -> None:
+            try:
+                socket.socket.shutdown(transport, socket.SHUT_RDWR)
+            except OSError:
+                pass  # The response may have already closed the socket.
+
+        timer = threading.Timer(OLLAMA_CHECK_TIMEOUT, interrupt_read)
+        timer.start()
+        try:
+            body = response.read()
+        except (OSError, http.client.HTTPException):
+            if time.monotonic() >= deadline:
+                raise TimeoutError from None
+            raise
+        else:
+            if time.monotonic() >= deadline:
+                raise TimeoutError
+            return body
+        finally:
+            timer.cancel()
+            timer.join()
+
+
 def cmd_check(args):
     """Validate prerequisites before init or seed."""
     config = load_config()
     ollama_url = config.get("ollama_url", DEFAULT_OLLAMA_URL)
+    ollama_display_url = ollama_endpoint_origin(ollama_url)
     llm_model = config.get("llm_model", DEFAULT_LLM_MODEL)
     embed_model = config.get("embed_model", DEFAULT_EMBED_MODEL)
     all_ok = True
@@ -311,28 +371,42 @@ def cmd_check(args):
     # 1. Ollama running
     endpoint_error = None
     try:
-        with urllib.request.urlopen(f"{ollama_url}/api/tags", timeout=5) as response:
-            tags_data = json.loads(response.read())
+        if ollama_display_url is None:
+            raise ValueError("invalid Ollama URL")
+        tags_data = json.loads(read_ollama_tags(f"{ollama_url}/api/tags"))
     except urllib.error.HTTPError as exc:
-        endpoint_error = f"Endpoint at {ollama_url} returned HTTP {exc.code}"
-    except (urllib.error.URLError, TimeoutError) as exc:
-        if isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError):
-            endpoint_error = f"Ollama at {ollama_url} did not respond within 5 seconds"
+        endpoint_error = f"Endpoint at {ollama_display_url} returned HTTP {exc.code}"
+    except (urllib.error.URLError, TimeoutError, ssl.SSLError) as exc:
+        reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+        if isinstance(reason, TimeoutError):
+            endpoint_error = (
+                f"Ollama at {ollama_display_url} did not respond within {OLLAMA_CHECK_TIMEOUT} seconds"
+            )
+        elif isinstance(reason, ssl.SSLError):
+            endpoint_error = f"TLS failure contacting {ollama_display_url}"
         else:
-            endpoint_error = f"Ollama not reachable at {ollama_url}  (run: ollama serve)"
+            endpoint_error = f"Ollama not reachable at {ollama_display_url}  (run: ollama serve)"
     except http.client.IncompleteRead:
-        endpoint_error = f"Endpoint at {ollama_url} returned an incomplete response"
+        endpoint_error = f"Endpoint at {ollama_display_url} returned an incomplete response"
     except ConnectionError:
-        endpoint_error = f"Connection interrupted while reading the response from {ollama_url}"
+        endpoint_error = f"Connection interrupted while reading the response from {ollama_display_url}"
+    except http.client.HTTPException:
+        endpoint_error = f"Endpoint at {ollama_display_url} returned an invalid HTTP response"
     except (json.JSONDecodeError, UnicodeDecodeError):
-        endpoint_error = f"Endpoint at {ollama_url} did not return Ollama JSON"
+        endpoint_error = f"Endpoint at {ollama_display_url} did not return Ollama JSON"
+    except (OSError, ValueError):
+        endpoint_error = (
+            "Invalid Ollama URL (expected an HTTP or HTTPS endpoint)"
+            if ollama_display_url is None
+            else f"Could not read the response from {ollama_display_url}"
+        )
     else:
         models = tags_data.get("models") if isinstance(tags_data, dict) else None
         if not isinstance(models, list) or any(
             not isinstance(model, dict) or not isinstance(model.get("name"), str)
             for model in models
         ):
-            endpoint_error = f"Endpoint at {ollama_url} did not return Ollama model data"
+            endpoint_error = f"Endpoint at {ollama_display_url} did not return Ollama model data"
 
     if endpoint_error is not None:
         print(f"❌ {endpoint_error}")
@@ -340,7 +414,7 @@ def cmd_check(args):
         print(f"❌ Model check skipped: {llm_model}")
         all_ok = False
     else:
-        print(f"✅ Ollama is running at {ollama_url}")
+        print(f"✅ Ollama is running at {ollama_display_url}")
         available = [model["name"] for model in models]
         for model in [embed_model, llm_model]:
             # Match by prefix (e.g. "mistral:7b" matches "mistral:7b-instruct")
