@@ -10,7 +10,6 @@ import argparse
 import sys
 from pathlib import Path
 
-
 def build_config(args):
     return {
         "llm": {
@@ -60,7 +59,6 @@ def collect_files(sources):
 
 def chunk_markdown(text, max_chunk=2000):
     """Split markdown text into chunks at section boundaries."""
-
     sections = []
     current = []
     for line in text.split("\n"):
@@ -95,13 +93,11 @@ def chunk_markdown(text, max_chunk=2000):
                     length += len(word) + 1
             if chunk:
                 chunks.append(" ".join(chunk))
-
     return [c for c in chunks if c.strip()]
 
 
 def get_all_for_user(memory, user_id):
     """Read a user's memories across the supported mem0 API shapes."""
-
     top_k = 100
     try:
         while True:
@@ -119,7 +115,6 @@ def get_all_for_user(memory, user_id):
 
 def search_for_user(memory, text, user_id, limit):
     """Search a user's memories across the supported mem0 API shapes."""
-
     try:
         return memory.search(text, filters={"user_id": user_id}, top_k=limit)
     except TypeError:
@@ -138,13 +133,16 @@ def main():
     parser.add_argument("--ollama-url", default="http://localhost:11434", help="Ollama base URL")
     parser.add_argument("--dry-run", action="store_true", help="Show what would be seeded without writing")
     args = parser.parse_args()
+
     files = collect_files(args.source)
     if not files:
         print("No files found to seed.")
         sys.exit(1)
+
     print(f"Found {len(files)} file(s) to seed:")
     for f in files:
         print(f"  {f}")
+
     all_chunks = []
     for f in files:
         text = f.read_text(encoding="utf-8")
@@ -162,8 +160,8 @@ def main():
         from .proxy import normalize_loopback_no_proxy
     else:
         from proxy import normalize_loopback_no_proxy
-    normalize_loopback_no_proxy()
 
+    normalize_loopback_no_proxy()
     try:
         import ollama  # noqa: F401
     except ImportError:
