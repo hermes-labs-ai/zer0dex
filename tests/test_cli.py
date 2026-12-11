@@ -1,5 +1,6 @@
 """Tests for zer0dex CLI — config, parsing, and check command."""
 import argparse
+import io
 import json
 import os
 import subprocess
@@ -17,6 +18,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from zer0dex import cli
+from zer0dex import server as server_mod
+from zer0dex.console import BULLET, CHECK, CROSS, DASH, status_marker
 from zer0dex.cli import load_config, positive_int, save_config
 from zer0dex.proxy import normalize_loopback_no_proxy
 from zer0dex.server import Mem0Handler
@@ -550,3 +553,114 @@ class TestCliLocalServerExchange:
         output = capsys.readouterr().out
         assert "Added 0 memory" not in output
         assert "Error" in output
+
+
+SRC_DIR = str(Path(__file__).resolve().parent.parent / "src")
+ALL_MARKERS = [CHECK, CROSS, BULLET, DASH]
+
+
+def strict_stream(encoding):
+    """A text stream that raises on any character its encoding cannot represent."""
+    return io.TextIOWrapper(io.BytesIO(), encoding=encoding, errors="strict")
+
+
+def run_init_with_stdout_encoding(workdir, encoding):
+    env = {**os.environ, "PYTHONPATH": SRC_DIR, "PYTHONIOENCODING": f"{encoding}:strict"}
+    env.pop("PYTHONUTF8", None)
+    return subprocess.run(
+        [sys.executable, "-m", "zer0dex.cli", "init"],
+        capture_output=True,
+        cwd=str(workdir),
+        env=env,
+    )
+
+
+class TestStatusMarkers:
+    @pytest.mark.parametrize("marker", ALL_MARKERS)
+    def test_utf8_stream_keeps_symbol(self, marker):
+        assert status_marker(marker, strict_stream("utf-8")) == marker[0]
+
+    @pytest.mark.parametrize("marker", ALL_MARKERS)
+    def test_ascii_stream_gets_fallback(self, marker):
+        stream = strict_stream("ascii")
+        fallback = status_marker(marker, stream)
+        assert fallback == marker[1]
+        stream.write(fallback)
+        stream.flush()
+
+    @pytest.mark.parametrize("marker", ALL_MARKERS)
+    def test_cp1252_stream_never_raises(self, marker):
+        stream = strict_stream("cp1252")
+        stream.write(status_marker(marker, stream))
+        stream.flush()
+
+    def test_cp1252_replaces_check_and_cross(self):
+        stream = strict_stream("cp1252")
+        assert status_marker(CHECK, stream) == "[OK]"
+        assert status_marker(CROSS, stream) == "[FAIL]"
+
+    def test_defaults_to_current_stdout(self, monkeypatch):
+        monkeypatch.setattr(sys, "stdout", strict_stream("cp1252"))
+        assert status_marker(CHECK) == "[OK]"
+        monkeypatch.setattr(sys, "stdout", strict_stream("utf-8"))
+        assert status_marker(CHECK) == CHECK[0]
+
+    def test_init_succeeds_on_strict_cp1252_stdout(self, tmp_workdir):
+        result = run_init_with_stdout_encoding(tmp_workdir, "cp1252")
+        assert result.returncode == 0, result.stderr.decode("utf-8", "replace")
+        assert b"Traceback" not in result.stderr
+        assert result.stdout.decode("cp1252").startswith("[OK] zer0dex initialized")
+        cfg = json.loads((tmp_workdir / ".zer0dex.json").read_text())
+        assert cfg["chroma_path"] == ".zer0dex"
+        assert (tmp_workdir / ".zer0dex").is_dir()
+
+    def test_init_keeps_symbol_on_utf8_stdout(self, tmp_workdir):
+        result = run_init_with_stdout_encoding(tmp_workdir, "utf-8")
+        assert result.returncode == 0, result.stderr.decode("utf-8", "replace")
+        assert result.stdout.decode("utf-8").startswith("\u2705 zer0dex initialized")
+        assert (tmp_workdir / ".zer0dex.json").exists()
+        assert (tmp_workdir / ".zer0dex").is_dir()
+
+
+class TestServerReadyBanner:
+    @pytest.fixture
+    def fake_runtime(self, monkeypatch, clean_no_proxy):
+        """Run server.main() without mem0, Ollama or a real socket."""
+        fake_memory = object()
+        fake_mem0 = SimpleNamespace(
+            Memory=SimpleNamespace(from_config=lambda config: fake_memory)
+        )
+        monkeypatch.setitem(sys.modules, "mem0", fake_mem0)
+        monkeypatch.setitem(sys.modules, "ollama", SimpleNamespace())
+        monkeypatch.setattr(
+            server_mod, "get_all_for_user", lambda memory, user_id: {"results": [1, 2]}
+        )
+
+        class FakeHTTPServer:
+            def __init__(self, address, handler):
+                pass
+
+            def serve_forever(self):
+                raise KeyboardInterrupt
+
+            def server_close(self):
+                pass
+
+        monkeypatch.setattr(server_mod, "HTTPServer", FakeHTTPServer)
+        monkeypatch.setattr(sys, "argv", ["zer0dex-server", "--port", "18420"])
+        for name in ("memory", "user_id", "min_score", "instance_token"):
+            monkeypatch.setattr(Mem0Handler, name, getattr(Mem0Handler, name, None))
+
+    @pytest.mark.parametrize(
+        ("encoding", "banner"),
+        [
+            ("ascii", "Ready - 2 memories, serving on port 18420"),
+            ("utf-8", "Ready \u2014 2 memories, serving on port 18420"),
+        ],
+    )
+    def test_ready_banner(self, fake_runtime, monkeypatch, encoding, banner):
+        stream = strict_stream(encoding)
+        monkeypatch.setattr(sys, "stdout", stream)
+        assert server_mod.main() == 0
+        stream.flush()
+        assert banner in stream.buffer.getvalue().decode(encoding)

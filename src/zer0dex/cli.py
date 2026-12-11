@@ -32,8 +32,10 @@ from importlib.metadata import PackageNotFoundError, version as _pkg_version
 from pathlib import Path
 
 if __package__:
+    from .console import BULLET, CHECK, CROSS, status_marker
     from .proxy import normalize_loopback_no_proxy
 else:
+    from console import BULLET, CHECK, CROSS, status_marker
     from proxy import normalize_loopback_no_proxy
 
 try:
@@ -243,7 +245,7 @@ def cmd_init(args):
     save_config(config)
     Path(config["chroma_path"]).mkdir(parents=True, exist_ok=True)
 
-    print("✅ zer0dex initialized")
+    print(f"{status_marker(CHECK)} zer0dex initialized")
     print(f"   Collection: {config['collection']}")
     print(f"   Storage: {config['chroma_path']}")
     print(f"   Config: {CONFIG_FILE}")
@@ -302,7 +304,7 @@ def cmd_seed(args):
 
     all_mem = get_all_for_user(memory, user_id)
     final = len(all_mem.get("results", []))
-    print(f"\n✅ Seeded {total} memories. Total in store: {final}")
+    print(f"\n{status_marker(CHECK)} Seeded {total} memories. Total in store: {final}")
 
 
 def ollama_endpoint_origin(url: object) -> str | None:
@@ -409,20 +411,20 @@ def cmd_check(args):
             endpoint_error = f"Endpoint at {ollama_display_url} did not return Ollama model data"
 
     if endpoint_error is not None:
-        print(f"❌ {endpoint_error}")
-        print(f"❌ Model check skipped: {embed_model}")
-        print(f"❌ Model check skipped: {llm_model}")
+        print(f"{status_marker(CROSS)} {endpoint_error}")
+        print(f"{status_marker(CROSS)} Model check skipped: {embed_model}")
+        print(f"{status_marker(CROSS)} Model check skipped: {llm_model}")
         all_ok = False
     else:
-        print(f"✅ Ollama is running at {ollama_display_url}")
+        print(f"{status_marker(CHECK)} Ollama is running at {ollama_display_url}")
         available = [model["name"] for model in models]
         for model in [embed_model, llm_model]:
             # Match by prefix (e.g. "mistral:7b" matches "mistral:7b-instruct")
             found = any(m == model or m.startswith(model.split(":")[0] + ":") for m in available)
             if found:
-                print(f"✅ Model present: {model}")
+                print(f"{status_marker(CHECK)} Model present: {model}")
             else:
-                print(f"❌ Model missing: {model}  (run: ollama pull {model})")
+                print(f"{status_marker(CROSS)} Model missing: {model}  (run: ollama pull {model})")
                 all_ok = False
 
     # urllib recognizes bracketed IPv6 bypass entries; HTTPX uses the bare form.
@@ -431,22 +433,22 @@ def cmd_check(args):
     # 3. mem0ai importable
     try:
         import mem0  # noqa: F401
-        print("✅ mem0ai is importable")
+        print(f"{status_marker(CHECK)} mem0ai is importable")
     except ImportError:
-        print("❌ mem0ai not installed  (run: pip install mem0ai)")
+        print(f"{status_marker(CROSS)} mem0ai not installed  (run: pip install mem0ai)")
         all_ok = False
 
     # 4. chromadb importable
     try:
         import chromadb  # noqa: F401
-        print("✅ chromadb is importable")
+        print(f"{status_marker(CHECK)} chromadb is importable")
     except ImportError:
-        print("❌ chromadb not installed  (run: pip install chromadb)")
+        print(f"{status_marker(CROSS)} chromadb not installed  (run: pip install chromadb)")
         all_ok = False
 
     # 5. mem0's Ollama providers require the separate Python client.
     if require_ollama_client():
-        print("✅ Python Ollama client is importable")
+        print(f"{status_marker(CHECK)} Python Ollama client is importable")
     else:
         all_ok = False
 
@@ -518,7 +520,7 @@ def cmd_serve(args):
             terminate_spawned_process(proc)
             clear_server_state(config)
             sys.exit(1)
-        print(f"✅ zer0dex server started (PID {proc.pid}, port {port})")
+        print(f"{status_marker(CHECK)} zer0dex server started (PID {proc.pid}, port {port})")
     else:
         result = subprocess.run(server_args)
         if result.returncode:
@@ -571,7 +573,7 @@ def cmd_stop(args):
         sys.exit(1)
 
     clear_server_state(config)
-    print(f"✅ zer0dex server stopped (PID {pid}).")
+    print(f"{status_marker(CHECK)} zer0dex server stopped (PID {pid}).")
 
 
 def cmd_query(args):
@@ -607,11 +609,11 @@ def cmd_status(args):
     try:
         resp = urllib.request.urlopen(url, timeout=3)
         result = json.loads(resp.read())
-        print(f"✅ zer0dex running on port {port}")
+        print(f"{status_marker(CHECK)} zer0dex running on port {port}")
         print(f"   Memories: {result.get('count', '?')}")
         print(f"   Status: {result.get('status', '?')}")
     except urllib.error.URLError:
-        print(f"❌ zer0dex not running on port {port}")
+        print(f"{status_marker(CROSS)} zer0dex not running on port {port}")
         sys.exit(1)
 
 
@@ -640,9 +642,9 @@ def cmd_add(args):
                 "embedding models are healthy."
             )
             sys.exit(1)
-        print(f"✅ Added {count} memory(ies):")
+        print(f"{status_marker(CHECK)} Added {count} memory(ies):")
         for m in memories:
-            print(f"  • {m}")
+            print(f"  {status_marker(BULLET)} {m}")
     except urllib.error.URLError:
         print(f"Error: zer0dex server not running on port {port}. Run: zer0dex serve")
         sys.exit(1)
