@@ -3,6 +3,7 @@ import argparse
 import io
 import json
 import os
+import stat
 import subprocess
 import sys
 import threading
@@ -409,8 +410,12 @@ class TestRuntimePrerequisites:
         cli.save_server_state(123, "launch-token", 18420, config)
 
         state_file = tmp_workdir / "custom-memory" / "server.json"
-        assert json.loads(state_file.read_text())["pid"] == 123
-        assert state_file.stat().st_mode & 0o777 == 0o600
+        expected = {"pid": 123, "token": "launch-token", "port": 18420}
+        assert json.loads(state_file.read_text(encoding="utf-8")) == expected
+        assert cli.load_server_state(config) == expected
+        # Windows mode bits cannot describe the file's access control list.
+        if os.name == "posix":
+            assert stat.S_IMODE(state_file.stat().st_mode) == 0o600
         assert not (tmp_workdir / ".zer0dex" / "server.json").exists()
 
     def test_invalid_server_port_is_stale_state(self, tmp_workdir):
