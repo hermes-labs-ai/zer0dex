@@ -68,7 +68,16 @@ class TestCollectFiles:
         f1.write_text("same")
         f2.write_text("same")
         result = collect_files([str(f1), str(f2)])
-        assert len(result) == 2
+        assert result == [f1, f2]
+
+    def test_equivalent_paths_keep_first_spelling_and_order(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        first = tmp_path / "z.md"
+        second = tmp_path / "a.md"
+        first.write_text("first")
+        second.write_text("second")
+        result = collect_files(["z.md", str(tmp_path), str(first)])
+        assert result == [Path("z.md"), second]
 
 
 class TestChunkMarkdown:
