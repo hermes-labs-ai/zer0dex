@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from zer0dex import cli
 from zer0dex import server as server_mod
 from zer0dex.console import BULLET, CHECK, CROSS, DASH, status_marker
-from zer0dex.cli import load_config, positive_int, save_config
+from zer0dex.cli import load_config, port_number, positive_int, save_config
 from zer0dex.proxy import normalize_loopback_no_proxy
 from zer0dex.server import Mem0Handler
 
@@ -265,6 +265,17 @@ class TestRuntimePrerequisites:
             positive_int("0")
 
         assert positive_int("3") == 3
+
+    def test_port_number_accepts_only_valid_tcp_ports(self):
+        for bad in ["0", "-1", "65536"]:
+            with pytest.raises(argparse.ArgumentTypeError, match="between 1 and 65535"):
+                port_number(bad)
+
+        with pytest.raises(argparse.ArgumentTypeError, match="integer"):
+            port_number("abc")
+
+        assert port_number("1") == 1
+        assert port_number("65535") == 65535
 
     def test_standalone_seed_handles_missing_dependency_without_install(self, tmp_path):
         source = tmp_path / "memory.md"
@@ -664,3 +675,71 @@ class TestServerReadyBanner:
         assert server_mod.main() == 0
         stream.flush()
         assert banner in stream.buffer.getvalue().decode(encoding)
+
+
+# Extra arguments each subcommand needs besides --port.
+PORT_COMMANDS = {
+    "init": [],
+    "seed": ["--source", "notes.md"],
+    "serve": [],
+    "query": ["some text"],
+    "status": [],
+    "add": ["some text"],
+}
+
+
+class TestPortFlags:
+    @pytest.mark.parametrize("command", sorted(PORT_COMMANDS))
+    @pytest.mark.parametrize("port", ["-1", "0", "65536", "abc"])
+    def test_invalid_port_is_rejected_before_dispatch(self, command, port, monkeypatch, capsys):
+        def dispatched(_args):
+            pytest.fail(f"cmd_{command} must not run for --port {port}")
+
+        monkeypatch.setattr(cli, f"cmd_{command}", dispatched)
+        monkeypatch.setattr(sys, "argv", ["zer0dex", command, *PORT_COMMANDS[command], f"--port={port}"])
+
+        with pytest.raises(SystemExit) as exit_info:
+            cli.main()
+
+        assert exit_info.value.code == 2
+        error = capsys.readouterr().err
+        assert "argument --port" in error
+        assert "between 1 and 65535" in error
+        assert "Traceback" not in error
+
+    @pytest.mark.parametrize("command", sorted(PORT_COMMANDS))
+    @pytest.mark.parametrize("port", [1, 65535])
+    def test_boundary_ports_are_accepted(self, command, port, monkeypatch):
+        received = []
+        monkeypatch.setattr(cli, f"cmd_{command}", received.append)
+        monkeypatch.setattr(sys, "argv", ["zer0dex", command, *PORT_COMMANDS[command], f"--port={port}"])
+
+        cli.main()
+
+        assert received[0].port == port
+
+    def test_init_without_port_keeps_default(self, tmp_workdir, monkeypatch):
+        monkeypatch.setattr(sys, "argv", ["zer0dex", "init"])
+
+        cli.main()
+
+        assert load_config()["port"] == 18420
+
+    @pytest.mark.parametrize("port", ["-1", "0", "65536", "abc"])
+    def test_invalid_init_port_writes_nothing(self, tmp_workdir, monkeypatch, port):
+        monkeypatch.setattr(sys, "argv", ["zer0dex", "init", f"--port={port}"])
+
+        with pytest.raises(SystemExit):
+            cli.main()
+
+        assert list(tmp_workdir.iterdir()) == []
+
+    def test_invalid_init_port_keeps_existing_config(self, tmp_workdir, monkeypatch):
+        save_config({"port": 18500})
+        before = (tmp_workdir / ".zer0dex.json").read_text()
+        monkeypatch.setattr(sys, "argv", ["zer0dex", "init", "--port=70000"])
+
+        with pytest.raises(SystemExit):
+            cli.main()
+
+        assert (tmp_workdir / ".zer0dex.json").read_text() == before

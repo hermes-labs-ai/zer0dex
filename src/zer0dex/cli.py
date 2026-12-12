@@ -64,6 +64,21 @@ def positive_int(value):
     return parsed
 
 
+def port_number(value):
+    """Parse a TCP port number in the range 1-65535."""
+    try:
+        parsed = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"port must be an integer between 1 and 65535, got {value!r}"
+        ) from None
+    if not 1 <= parsed <= 65535:
+        raise argparse.ArgumentTypeError(
+            f"port must be between 1 and 65535, got {parsed}"
+        )
+    return parsed
+
+
 def require_ollama_client():
     """Return whether the Python Ollama client required by mem0 is installed."""
     try:
@@ -669,18 +684,18 @@ def main():
     p_init = sub.add_parser("init", help="Initialize a new memory store")
     p_init.add_argument("--collection", help="Collection name")
     p_init.add_argument("--chroma-path", help="ChromaDB storage path")
-    p_init.add_argument("--port", type=int, help="Server port")
+    p_init.add_argument("--port", type=port_number, help="Server port")
     p_init.add_argument("--user-id", help="User ID for memories")
 
     # seed
     p_seed = sub.add_parser("seed", help="Seed from markdown files")
     p_seed.add_argument("--source", action="append", required=True, help="Source file or directory")
     p_seed.add_argument("--dry-run", action="store_true", help="Show what would be seeded")
-    p_seed.add_argument("--port", type=int)
+    p_seed.add_argument("--port", type=port_number)
 
     # serve
     p_serve = sub.add_parser("serve", help="Start memory server")
-    p_serve.add_argument("--port", type=int, help="Server port")
+    p_serve.add_argument("--port", type=port_number, help="Server port")
     p_serve.add_argument("--background", "-b", action="store_true", help="Run in background")
 
     # stop
@@ -690,16 +705,16 @@ def main():
     p_query = sub.add_parser("query", help="Query memories")
     p_query.add_argument("text", help="Query text")
     p_query.add_argument("--limit", type=positive_int, default=5, help="Max results")
-    p_query.add_argument("--port", type=int)
+    p_query.add_argument("--port", type=port_number)
 
     # status
     p_status = sub.add_parser("status", help="Check server health")
-    p_status.add_argument("--port", type=int)
+    p_status.add_argument("--port", type=port_number)
 
     # add
     p_add = sub.add_parser("add", help="Add a memory")
     p_add.add_argument("text", help="Memory text")
-    p_add.add_argument("--port", type=int)
+    p_add.add_argument("--port", type=port_number)
 
     args = parser.parse_args()
     if not args.command:
