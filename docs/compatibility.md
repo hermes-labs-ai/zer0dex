@@ -1,8 +1,14 @@
 # Compatibility and migration (0.1.x developer preview)
 
-The package metadata accepts Python 3.11 and later, but the supported
-developer-preview path is CI-tested on Python 3.11 and 3.12. Other Python
-versions may work but are not a tested compatibility promise.
+The package metadata accepts Python 3.11 and later. CI runs the offline test
+suite on Ubuntu with Python 3.11 and 3.12 and on Windows with Python 3.12.
+The suite mocks background process management and the local model service.
+
+The background server writes a launch token to `server.json` in the configured
+storage directory. Keep this directory private. The tests check the saved
+state and its location on both platforms. On POSIX they also require mode
+`0600`. On Windows, access depends on the file's access control list, which
+the suite does not verify.
 
 The runtime needs local `mem0ai`, `chromadb`, the Python `ollama` client, and
 an Ollama service with an embedding model plus an extraction model. The default

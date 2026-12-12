@@ -49,6 +49,9 @@ zer0dex add TEXT [--port PORT]
   extracted memories under the configured user ID. `--dry-run` lists chunks
   and exits 0 without requiring `mem0ai`, the Python Ollama client, or a
   running Ollama service. A missing source or first-use prerequisite exits 1.
+  A later seed does not reconcile removed or edited files. [Check a source
+  directory for changes](../README.md#did-a-decision-change-after-seeding)
+  with the standalone snapshot example.
 - `serve` loads the configured store and starts the loopback HTTP server.
   Foreground mode returns its server exit code. `--background` waits up to 30
   seconds for `/health`; it prints success only after that check passes, and

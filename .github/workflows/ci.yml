@@ -6,10 +6,17 @@ on:
     branches: [main]
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Keep the required Ubuntu check names, e.g. "test (3.12)".
+    name: ${{ matrix.label || 'test' }} (${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
     strategy:
       matrix:
+        os: [ubuntu-latest]
         python-version: ["3.11", "3.12"]
+        include:
+          - os: windows-latest
+            python-version: "3.12"
+            label: Windows test
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

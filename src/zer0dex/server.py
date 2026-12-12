@@ -20,9 +20,11 @@ import sys
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
 if __package__:
+    from .console import DASH, status_marker
     from .proxy import normalize_loopback_no_proxy
     from .seed import get_all_for_user, search_for_user
 else:
+    from console import DASH, status_marker
     from proxy import normalize_loopback_no_proxy
     from seed import get_all_for_user, search_for_user
 
@@ -183,7 +185,7 @@ def main():
         print("Run `zer0dex check` to verify the Ollama service and models.", file=sys.stderr)
         return 1
     count = len(all_mem.get("results", []))
-    print(f"Ready — {count} memories, serving on port {args.port}", flush=True)
+    print(f"Ready {status_marker(DASH)} {count} memories, serving on port {args.port}", flush=True)
 
     Mem0Handler.memory = memory
     Mem0Handler.user_id = args.user_id
