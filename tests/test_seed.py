@@ -49,6 +49,36 @@ class TestCollectFiles:
         result = collect_files([str(f1), str(f2)])
         assert len(result) == 2
 
+    def test_directory_plus_file_collects_once(self, tmp_path):
+        note = tmp_path / "note.md"
+        note.write_text("note")
+        (tmp_path / "other.md").write_text("other")
+        result = collect_files([str(tmp_path), str(note)])
+        assert [r.name for r in result] == ["note.md", "other.md"]
+
+    def test_same_file_twice_collects_once(self, tmp_path):
+        f = tmp_path / "test.md"
+        f.write_text("hello")
+        result = collect_files([str(f), str(f)])
+        assert len(result) == 1
+
+    def test_identical_content_files_stay_distinct(self, tmp_path):
+        f1 = tmp_path / "one.md"
+        f2 = tmp_path / "two.md"
+        f1.write_text("same")
+        f2.write_text("same")
+        result = collect_files([str(f1), str(f2)])
+        assert result == [f1, f2]
+
+    def test_equivalent_paths_keep_first_spelling_and_order(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        first = tmp_path / "z.md"
+        second = tmp_path / "a.md"
+        first.write_text("first")
+        second.write_text("second")
+        result = collect_files(["z.md", str(tmp_path), str(first)])
+        assert result == [Path("z.md"), second]
+
 
 class TestChunkMarkdown:
     def test_single_section(self):

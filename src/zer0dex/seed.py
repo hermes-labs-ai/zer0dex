@@ -39,14 +39,21 @@ def build_config(args):
 def collect_files(sources):
     """Collect all .md files from source paths (files or directories)."""
     files = []
+    seen = set()
     for source in sources:
         p = Path(source)
         if p.is_file():
-            files.append(p)
+            candidates = [p]
         elif p.is_dir():
-            files.extend(sorted(p.glob("**/*.md")))
+            candidates = sorted(p.glob("**/*.md"))
         else:
             print(f"Warning: {source} not found, skipping", file=sys.stderr)
+            continue
+        for candidate in candidates:
+            key = candidate.resolve()
+            if key not in seen:
+                seen.add(key)
+                files.append(candidate)
     return files
 
 
