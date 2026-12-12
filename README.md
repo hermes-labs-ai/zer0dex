@@ -62,7 +62,7 @@ python3 examples/seed_drift.py check "$demo/notes" "$demo/seed.json"
 
 The last command exits **1** and prints `{"added": [], "changed": ["atlas.md"], "removed": []}`. Exit **0** means the source files match. Exit **2** means the check could not run.
 
-For real use, take the snapshot just after a successful `zer0dex seed --source notes` while the directory is unchanged. Use one dedicated directory of UTF-8 `*.md` files, including subfolders, with no symlinks. Keep the new JSON file outside it and private. It contains relative names and SHA-256 hashes. The checker never opens the store, so matching files cannot prove what the agent will retrieve.
+For real use, take the snapshot just after a successful `zer0dex seed --source notes` while the directory is unchanged. Use one dedicated directory of UTF-8 `*.md` files, including subfolders. Use plain paths without symlinks in the tree or parent directories. Relative paths like the ones above avoid macOS aliases such as `/tmp`. Keep the new JSON file outside the source directory and private. It contains relative names and SHA-256 hashes. The checker never opens the store, so matching files cannot prove what the agent will retrieve.
 
 If a source changed, compare the answer with the current notes. To test a clean rebuild, run `zer0dex init` in a fresh directory, seed the current notes there and verify the affected queries before switching. Preserve your original store, especially if it also holds manually added memories.
 
