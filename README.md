@@ -45,6 +45,27 @@ The query returns matching stored memories if extraction and retrieval succeeded
 
 Run `zer0dex stop` when finished. The configuration and store live in the current directory (`.zer0dex.json` and `.zer0dex/`); use a disposable directory for a trial. If `check` fails, confirm that Ollama is running and both models were pulled before seeding.
 
+## Did a decision change after seeding?
+
+Editing or deleting a note can leave an old decision in memory. Running `seed` again adds chunks through mem0 without reconciling them against the source files.
+
+Try the [standalone source check](https://github.com/hermes-labs-ai/zer0dex/blob/main/examples/seed_drift.py) from a checkout with Python 3.11 or 3.12. This example needs no packages, model or store.
+
+```bash
+demo=$(mktemp -d ./seed-demo.XXXXXXXX) || exit 1
+mkdir "$demo/notes"
+printf 'Deploy to staging.\n' > "$demo/notes/atlas.md"
+python3 examples/seed_drift.py snapshot "$demo/notes" "$demo/seed.json"
+printf 'Deploy to production.\n' > "$demo/notes/atlas.md"
+python3 examples/seed_drift.py check "$demo/notes" "$demo/seed.json"
+```
+
+The last command exits **1** and prints `{"added": [], "changed": ["atlas.md"], "removed": []}`. Exit **0** means the source files match. Exit **2** means the check could not run.
+
+For real use, take the snapshot just after a successful `zer0dex seed --source notes` while the directory is unchanged. Use one dedicated directory of UTF-8 `*.md` files, including subfolders. Use plain paths without symlinks in the tree or parent directories. Relative paths like the ones above avoid macOS aliases such as `/tmp`. Keep the new JSON file outside the source directory and private. It contains relative names and SHA-256 hashes. The checker never opens the store, so matching files cannot prove what the agent will retrieve.
+
+If a source changed, compare the answer with the current notes. To test a clean rebuild, run `zer0dex init` in a fresh directory, seed the current notes there and verify the affected queries before switching. Preserve your original store, especially if it also holds manually added memories.
+
 ## How the two layers work
 
 | Layer | What it gives you |
