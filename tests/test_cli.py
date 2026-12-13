@@ -13,6 +13,7 @@ from http.client import IncompleteRead
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -292,13 +293,58 @@ class TestRuntimePrerequisites:
 
     def test_seed_dry_run_does_not_need_runtime_clients(self, tmp_workdir, monkeypatch, capsys):
         source = tmp_workdir / "memory.md"
-        source.write_text("# Memory\nA fixture for dry-run output.\n")
+        source.write_text("# Memory\nA note from the café.\n", encoding="utf-8")
         monkeypatch.setitem(sys.modules, "ollama", None)
         monkeypatch.setitem(sys.modules, "mem0", None)
 
         cli.cmd_seed(SimpleNamespace(source=[str(source)], dry_run=True))
 
-        assert "Would seed 1 chunks" in capsys.readouterr().out
+        captured = capsys.readouterr()
+        assert "Would seed 1 chunks" in captured.out
+        assert captured.err == ""
+
+    @pytest.mark.parametrize("dry_run", [True, False])
+    @pytest.mark.parametrize(
+        "reason", ["invalid UTF-8", "Permission denied", "Input/output error"]
+    )
+    def test_seed_rejects_unreadable_input_before_startup(
+        self, tmp_workdir, monkeypatch, capsys, dry_run, reason
+    ):
+        good = tmp_workdir / "good.md"
+        good.write_text("Private first note", encoding="utf-8")
+        bad = tmp_workdir / "bad.md"
+        if reason == "invalid UTF-8":
+            bad.write_bytes(b"Private second note\xff")
+        else:
+            bad.write_text("Private second note", encoding="utf-8")
+            read_text = Path.read_text
+
+            def deny_read(path, *args, **kwargs):
+                if path == bad:
+                    if reason == "Permission denied":
+                        raise PermissionError(13, reason, str(path))
+                    raise OSError(5, reason, str(path))
+                return read_text(path, *args, **kwargs)
+
+            monkeypatch.setattr(Path, "read_text", deny_read)
+
+        require_client = Mock(return_value=True)
+        memory = Mock()
+        monkeypatch.setattr(cli, "require_ollama_client", require_client)
+        monkeypatch.setitem(sys.modules, "mem0", SimpleNamespace(Memory=memory))
+
+        with pytest.raises(SystemExit) as exit_info:
+            cli.cmd_seed(SimpleNamespace(source=[str(good), str(bad)], dry_run=dry_run))
+
+        assert exit_info.value.code == 1
+        captured = capsys.readouterr()
+        assert "good.md: 1 chunks" in captured.out
+        assert "Would seed" not in captured.out
+        assert "Seeded" not in captured.out
+        assert captured.err == f"Error: could not read {bad}: {reason}\n"
+        require_client.assert_not_called()
+        memory.from_config.assert_not_called()
+        memory.from_config.return_value.add.assert_not_called()
 
     def test_seed_fails_clearly_without_python_ollama_client(self, tmp_workdir, monkeypatch, capsys):
         source = tmp_workdir / "memory.md"

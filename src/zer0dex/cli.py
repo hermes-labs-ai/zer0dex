@@ -281,7 +281,15 @@ def cmd_seed(args):
     print(f"Found {len(files)} file(s)")
     all_chunks = []
     for f in files:
-        text = f.read_text(encoding="utf-8")
+        try:
+            text = f.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            print(f"Error: could not read {f}: invalid UTF-8", file=sys.stderr)
+            sys.exit(1)
+        except OSError as exc:
+            reason = exc.strerror or str(exc)
+            print(f"Error: could not read {f}: {reason}", file=sys.stderr)
+            sys.exit(1)
         chunks = chunk_markdown(text)
         all_chunks.extend(chunks)
         print(f"  {f.name}: {len(chunks)} chunks")
