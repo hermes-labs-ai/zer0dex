@@ -29,6 +29,9 @@ else:
     from seed import get_all_for_user, search_for_user
 
 
+MAX_REQUEST_BYTES = 1_048_576
+
+
 def build_config(args):
     return {
         "llm": {
@@ -60,6 +63,7 @@ class Mem0Handler(BaseHTTPRequestHandler):
     user_id = None
     min_score = 0.3
     instance_token = None
+    timeout = 10  # seconds of socket inactivity
 
     def log_message(self, format, *args):
         pass  # suppress request logging
@@ -73,11 +77,22 @@ class Mem0Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _read_body(self):
-        content_length = int(self.headers.get("Content-Length", 0))
+        length_header = self.headers.get("Content-Length", "0").strip()
+        if not length_header.isascii() or not length_header.isdecimal():
+            return None
+        try:
+            content_length = int(length_header)
+        except ValueError:
+            return None
+        if content_length > MAX_REQUEST_BYTES:
+            raise OverflowError
+
         raw = self.rfile.read(content_length)
+        if len(raw) != content_length:
+            return None
         try:
             return json.loads(raw) if raw else {}
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             return None
 
     def do_GET(self):
@@ -97,7 +112,14 @@ class Mem0Handler(BaseHTTPRequestHandler):
             self._send_json({"error": "not found"}, 404)
 
     def do_POST(self):
-        data = self._read_body()
+        try:
+            data = self._read_body()
+        except OverflowError:
+            self._send_json({"error": "request body too large"}, 413)
+            return
+        except TimeoutError:
+            self._send_json({"error": "request body read timed out"}, 408)
+            return
         if not isinstance(data, dict):
             self._send_json({"error": "invalid json"}, 400)
             return

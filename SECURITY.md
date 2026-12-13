@@ -1,27 +1,33 @@
-# Security Policy
+# Security policy
 
-## Reporting a Vulnerability
+## Report a vulnerability
 
-If you discover a security vulnerability in zer0dex, please report it responsibly.
+Email **roli@hermes-labs.ai** with the affected version, impact, and enough
+information to reproduce the issue. Remove secrets and private memory from any
+attachments. Keep suspected vulnerabilities out of public issues until disclosure
+is coordinated.
 
-**Do not open a public issue for security vulnerabilities.**
+Reports about the Python package, CLI, local HTTP server, seed command, example
+hook, and release workflows are in scope.
 
-Instead, email us at: **roli@hermes-labs.ai**
+## Supported versions
 
-Include:
-- A description of the vulnerability.
-- Steps to reproduce the issue.
-- Any relevant logs or output.
+Security fixes target the latest published zer0dex release. See the
+[PyPI release history](https://pypi.org/project/zer0dex/#history) for the current
+developer-preview version.
 
-## Response Timeline
+## Trust boundaries
 
-- **Acknowledgment**: Within 48 hours of your report.
-- **Assessment**: Within 7 days we will confirm the issue and outline next steps.
-- **Fix**: We aim to release a patch within 30 days of confirmation.
-
-## Supported Versions
-
-zer0dex is an Alpha, 0.1.x developer preview. Security updates are applied to
-the latest release only.
-
-Thank you for helping keep zer0dex safe.
+- The HTTP server binds to IPv4 loopback. Local processes can query or add
+  memory without credentials. The per-launch token protects process identity
+  checks for `zer0dex stop`. Keep the HTTP server on a trusted single-user
+  machine and avoid forwarding its port.
+- Notes, indexes, and derived records are stored on disk without
+  application-level encryption. Protect the workspace, its backups, and
+  the local account separately. Keep credentials out of seeded content.
+- Embedding and extraction use the configured Ollama endpoint, which defaults to
+  localhost. A remote endpoint can receive notes or queries. Run Ollama in a
+  trusted environment and review the dependency and Ollama telemetry settings
+  for your deployment.
+- Retrieved text is untrusted data. Agent hosts must enforce their own policy
+  before acting on recalled text.

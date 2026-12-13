@@ -2,6 +2,11 @@
 
 All notable changes to zer0dex are documented here.
 
+## [Unreleased]
+
+- Bound local HTTP request bodies and report invalid lengths and timeouts
+  without passing the request to the memory store.
+
 ## [0.1.3] - 2026-12-05
 
 ### Fixed

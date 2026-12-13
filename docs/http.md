@@ -24,6 +24,11 @@ returns HTTP 400 and `{"error":"..."}`. Unknown paths return HTTP 404 with
 `{"error":"not found"}`. The preview does not promise stable ordering beyond
 the order returned by the local memory backend.
 
+POST request bodies are limited to 1 MiB. A larger declared body returns HTTP
+413 before it is read. A body read that reaches the 10-second socket
+inactivity timeout returns HTTP 408 while the connection can still send a
+response.
+
 Example:
 
 ```bash
