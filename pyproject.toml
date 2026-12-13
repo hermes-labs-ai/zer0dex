@@ -1,6 +1,6 @@
 [project]
 name = "zer0dex"
-version = "0.1.3"
+version = "0.1.4"
 description = "Developer-preview local memory for AI agents: a readable index plus vector retrieval."
 readme = "README.md"
 license = "Apache-2.0"
@@ -34,6 +34,7 @@ Homepage = "https://github.com/hermes-labs-ai/zer0dex"
 Documentation = "https://github.com/hermes-labs-ai/zer0dex#readme"
 Repository = "https://github.com/hermes-labs-ai/zer0dex"
 Issues = "https://github.com/hermes-labs-ai/zer0dex/issues"
+Security = "https://github.com/hermes-labs-ai/zer0dex/security/policy"
 Changelog = "https://github.com/hermes-labs-ai/zer0dex/blob/main/CHANGELOG.md"
 Source = "https://github.com/hermes-labs-ai/zer0dex"
 

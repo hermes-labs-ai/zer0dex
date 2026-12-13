@@ -75,7 +75,7 @@ If a source changed, compare the answer with the current notes. To test a clean 
 
 The CLI can seed memories from Markdown, add more text, and query a loopback HTTP server. Your agent host calls `POST /query` before a model request and decides which matches to include. **zer0dex supplies the server and CLI; it does not install an automatic hook into your agent.** A small [TypeScript host adapter](src/zer0dex/hook_example.ts) shows that integration point.
 
-The default path uses local Ollama models for embeddings and memory extraction, with mem0 and Chroma for storage. You can inspect the index directly and keep the retrieval store on your machine.
+The default path uses local Ollama models for embeddings and memory extraction, with mem0 and Chroma for storage. You can inspect the index directly and keep the retrieval store on your machine. Keep the unauthenticated HTTP server on loopback. See the [security policy](SECURITY.md) for storage and model endpoint boundaries.
 
 ## When to use it
 

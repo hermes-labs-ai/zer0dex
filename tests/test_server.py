@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from zer0dex.server import Mem0Handler
+from zer0dex.server import MAX_REQUEST_BYTES, Mem0Handler
 
 
 class FakeRequest(BytesIO):
@@ -71,6 +71,66 @@ class TestReadBody:
         handler._read_body = Mem0Handler._read_body.__get__(handler, Mem0Handler)
         result = handler._read_body()
         assert result is None
+
+
+    def test_request_body_at_limit_reaches_query(self):
+        handler = make_handler("POST", "/query")
+        payload = b'{"text":"abc"}'.ljust(MAX_REQUEST_BYTES)
+        handler.rfile = BytesIO(payload)
+        handler.headers["Content-Length"] = str(len(payload))
+        handler.memory = MagicMock()
+        handler.memory.search.return_value = {"results": []}
+
+        handler.do_POST()
+
+        assert handler._response_code == 200
+        handler.memory.search.assert_called_once()
+
+    def test_oversized_body_is_rejected_before_read(self):
+        handler = make_handler("POST", "/add")
+        handler.headers["Content-Length"] = str(MAX_REQUEST_BYTES + 1)
+        handler.rfile = MagicMock()
+        handler.memory = MagicMock()
+
+        handler.do_POST()
+
+        assert handler._response_code == 413
+        handler.rfile.read.assert_not_called()
+        handler.memory.add.assert_not_called()
+
+    @pytest.mark.parametrize("length", ["unknown", "-1"])
+    def test_invalid_length_is_rejected_before_read(self, length):
+        handler = make_handler("POST", "/add")
+        handler.headers["Content-Length"] = length
+        handler.rfile = MagicMock()
+        handler.memory = MagicMock()
+
+        handler.do_POST()
+
+        assert handler._response_code == 400
+        handler.rfile.read.assert_not_called()
+        handler.memory.add.assert_not_called()
+
+    def test_truncated_body_is_rejected(self):
+        handler = make_handler("POST", "/add", {"text": "note"})
+        handler.headers["Content-Length"] = str(int(handler.headers["Content-Length"]) + 1)
+        handler.memory = MagicMock()
+
+        handler.do_POST()
+
+        assert handler._response_code == 400
+        handler.memory.add.assert_not_called()
+
+    def test_body_read_timeout_is_reported(self):
+        handler = make_handler("POST", "/query", {"text": "note"})
+        handler.rfile = MagicMock()
+        handler.rfile.read.side_effect = TimeoutError
+        handler.memory = MagicMock()
+
+        handler.do_POST()
+
+        assert handler._response_code == 408
+        handler.memory.search.assert_not_called()
 
 
 class TestHealthEndpoint:
