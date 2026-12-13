@@ -2,10 +2,12 @@
 
 All notable changes to zer0dex are documented here.
 
-## [Unreleased]
+## [0.1.4] - 2026-12-13
 
 - Bound local HTTP request bodies and report invalid lengths and timeouts
   without passing the request to the memory store.
+- Build with hash-verified tooling and publish only the validated
+  distributions through the dedicated PyPI Trusted Publishing job.
 
 ## [0.1.3] - 2026-12-05
 
