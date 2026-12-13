@@ -27,7 +27,12 @@ developer-preview version.
   the local account separately. Keep credentials out of seeded content.
 - Embedding and extraction use the configured Ollama endpoint, which defaults to
   localhost. A remote endpoint can receive notes or queries. Run Ollama in a
-  trusted environment and review the dependency and Ollama telemetry settings
-  for your deployment.
+  trusted environment and review its telemetry settings separately.
+- Mem0 2.2.1 enables usage telemetry by default. Initializing the store,
+  seeding, reading, and searching can send usage and environment metadata to
+  PostHog, including collection names and hashed identifiers. Mem0 can also
+  fetch first-run notices. Set `MEM0_TELEMETRY=false` before launching zer0dex
+  to disable these Mem0 requests. Restart any running server after changing
+  the setting. It applies to all Mem0 clients in that process.
 - Retrieved text is untrusted data. Agent hosts must enforce their own policy
   before acting on recalled text.
