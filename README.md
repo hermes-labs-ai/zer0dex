@@ -24,6 +24,8 @@ Your agent knows the project name, but the deployment decision it needs is burie
 
 Requires Python 3.11 or 3.12 and [Ollama](https://ollama.com/) running on your machine. Start Ollama first if it is not already serving at `http://localhost:11434`.
 
+Mem0 enables usage telemetry by default in the current dependency resolution. Set `MEM0_TELEMETRY=false` in the environment before starting zer0dex to disable it. See the [security policy](SECURITY.md#trust-boundaries) for what can be sent.
+
 ```bash
 mkdir zer0dex-demo && cd zer0dex-demo
 python3 -m venv .venv
