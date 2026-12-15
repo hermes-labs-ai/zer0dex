@@ -30,7 +30,7 @@ dependencies = [
 dev = ["pytest>=9.1.1"]
 
 [project.urls]
-Homepage = "https://github.com/hermes-labs-ai/zer0dex"
+Homepage = "https://hermes-labs.ai/zer0dex"
 Documentation = "https://github.com/hermes-labs-ai/zer0dex#readme"
 Repository = "https://github.com/hermes-labs-ai/zer0dex"
 Issues = "https://github.com/hermes-labs-ai/zer0dex/issues"
