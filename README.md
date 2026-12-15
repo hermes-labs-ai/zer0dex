@@ -1,9 +1,9 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/zer0dex-hero-white-background.jpg">
-  <source media="(prefers-color-scheme: light)" srcset="assets/zer0dex-hero-black-background.jpg">
-  <img src="assets/zer0dex-hero-black-background.jpg" alt="zer0dex by Hermes Labs" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/hermes-labs-ai/zer0dex/main/assets/zer0dex-hero-white-background.jpg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/hermes-labs-ai/zer0dex/main/assets/zer0dex-hero-black-background.jpg">
+  <img src="https://raw.githubusercontent.com/hermes-labs-ai/zer0dex/main/assets/zer0dex-hero-black-background.jpg" alt="zer0dex by Hermes Labs" width="100%">
 </picture>
 
 # zer0dex
@@ -14,7 +14,7 @@ A readable Markdown index shows what the agent knows. A local vector store retri
 
 by [Hermes Labs](https://hermes-labs.ai)
 
-[PyPI](https://pypi.org/project/zer0dex/) · [CLI reference](docs/cli.md) · [HTTP API](docs/http.md)
+[PyPI](https://pypi.org/project/zer0dex/) · [CLI reference](https://github.com/hermes-labs-ai/zer0dex/blob/main/docs/cli.md) · [HTTP API](https://github.com/hermes-labs-ai/zer0dex/blob/main/docs/http.md)
 
 </div>
 
@@ -24,7 +24,7 @@ Your agent knows the project name, but the deployment decision it needs is burie
 
 Requires Python 3.11 or 3.12 and [Ollama](https://ollama.com/) running on your machine. Start Ollama first if it is not already serving at `http://localhost:11434`.
 
-Mem0 enables usage telemetry by default in the current dependency resolution. Set `MEM0_TELEMETRY=false` in the environment before starting zer0dex to disable it. See the [security policy](SECURITY.md#trust-boundaries) for what can be sent.
+Mem0 enables usage telemetry by default in the current dependency resolution. Set `MEM0_TELEMETRY=false` in the environment before starting zer0dex to disable it. See the [security policy](https://github.com/hermes-labs-ai/zer0dex/blob/main/SECURITY.md#trust-boundaries) for what can be sent.
 
 ```bash
 mkdir zer0dex-demo && cd zer0dex-demo
@@ -75,22 +75,22 @@ If a source changed, compare the answer with the current notes. To test a clean 
 | Markdown index | A compact, human-editable map of projects, categories, and durable pointers. Keep this in the agent's context. |
 | Local memory store | The fuller details, retrieved by meaning when the agent needs them. |
 
-The CLI can seed memories from Markdown, add more text, and query a loopback HTTP server. Your agent host calls `POST /query` before a model request and decides which matches to include. **zer0dex supplies the server and CLI; it does not install an automatic hook into your agent.** A small [TypeScript host adapter](src/zer0dex/hook_example.ts) shows that integration point.
+The CLI can seed memories from Markdown, add more text, and query a loopback HTTP server. Your agent host calls `POST /query` before a model request and decides which matches to include. **zer0dex supplies the server and CLI; it does not install an automatic hook into your agent.** A small [TypeScript host adapter](https://github.com/hermes-labs-ai/zer0dex/blob/main/src/zer0dex/hook_example.ts) shows that integration point.
 
-The default path uses local Ollama models for embeddings and memory extraction, with mem0 and Chroma for storage. You can inspect the index directly and keep the retrieval store on your machine. Keep the unauthenticated HTTP server on loopback. See the [security policy](SECURITY.md) for storage and model endpoint boundaries.
+The default path uses local Ollama models for embeddings and memory extraction, with mem0 and Chroma for storage. You can inspect the index directly and keep the retrieval store on your machine. Keep the unauthenticated HTTP server on loopback. See the [security policy](https://github.com/hermes-labs-ai/zer0dex/blob/main/SECURITY.md) for storage and model endpoint boundaries.
 
 ## When to use it
 
 zer0dex is a fit for developers building a local, long-running agent whose notes have outgrown one `MEMORY.md`, but who still want a readable map of what was saved. It is a reference implementation of this two-layer pattern, currently in the 0.1.x developer-preview line. The package is not a hosted team service or a complete agent framework.
 
-In the [bundled 86-memory, 97-case evaluation](eval/README.md), the combined approach reached 91.2% average recall and 80.0% cross-reference recall. This is one test workload; try your own notes and queries before choosing a retrieval strategy.
+In the [bundled 86-memory, 97-case evaluation](https://github.com/hermes-labs-ai/zer0dex/blob/main/eval/README.md), the combined approach reached 91.2% average recall and 80.0% cross-reference recall. This is one test workload; try your own notes and queries before choosing a retrieval strategy.
 
 ## Go further
 
-- [CLI commands and defaults](docs/cli.md)
-- [HTTP endpoints and response fields](docs/http.md)
-- [Compatibility and migration policy](docs/compatibility.md)
-- [Evaluation and methodology](eval/README.md)
-- [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+- [CLI commands and defaults](https://github.com/hermes-labs-ai/zer0dex/blob/main/docs/cli.md)
+- [HTTP endpoints and response fields](https://github.com/hermes-labs-ai/zer0dex/blob/main/docs/http.md)
+- [Compatibility and migration policy](https://github.com/hermes-labs-ai/zer0dex/blob/main/docs/compatibility.md)
+- [Evaluation and methodology](https://github.com/hermes-labs-ai/zer0dex/blob/main/eval/README.md)
+- [Contributing](https://github.com/hermes-labs-ai/zer0dex/blob/main/CONTRIBUTING.md) · [Changelog](https://github.com/hermes-labs-ai/zer0dex/blob/main/CHANGELOG.md)
 
 Apache-2.0. [Hermes Labs](https://hermes-labs.ai) builds agentic infrastructure for autonomous systems.
