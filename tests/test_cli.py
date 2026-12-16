@@ -674,6 +674,37 @@ class TestCliLocalServerExchange:
         assert exit_info.value.code == 1
         assert "invalid JSON response" in capsys.readouterr().out
 
+    @pytest.mark.parametrize(
+        ("command", "args"),
+        [
+            ("status", SimpleNamespace(port=18420)),
+            ("query", SimpleNamespace(text="query", limit=5, port=18420)),
+            ("add", SimpleNamespace(text="new fact", port=18420)),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "read_error",
+        [IncompleteRead(b"partial"), ConnectionResetError("reset by peer")],
+    )
+    def test_commands_handle_incomplete_response_reads(
+        self, monkeypatch, capsys, command, args, read_error
+    ):
+        monkeypatch.setattr(cli, "load_config", lambda: {})
+
+        class FailingResponse:
+            def read(self):
+                raise read_error
+
+        monkeypatch.setattr(cli.urllib.request, "urlopen", lambda *a, **kw: FailingResponse())
+
+        with pytest.raises(SystemExit) as exit_info:
+            getattr(cli, f"cmd_{command}")(args)
+
+        assert exit_info.value.code == 1
+        captured = capsys.readouterr()
+        assert "could not read a complete response" in captured.out
+        assert "Traceback" not in captured.err
+
 
 SRC_DIR = str(Path(__file__).resolve().parent.parent / "src")
 ALL_MARKERS = [CHECK, CROSS, BULLET, DASH]

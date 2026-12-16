@@ -622,6 +622,9 @@ def cmd_query(args):
         else:
             print(f"Error: zer0dex server not running on port {port}. Run: zer0dex serve")
         sys.exit(1)
+    except (http.client.HTTPException, OSError):
+        print("Error: could not read a complete response from zer0dex server.")
+        sys.exit(1)
     except (json.JSONDecodeError, UnicodeDecodeError):
         print("Error: zer0dex server returned an invalid JSON response.")
         sys.exit(1)
@@ -644,6 +647,9 @@ def cmd_status(args):
             print(f"Error: zer0dex server on port {port} did not respond within 3 seconds.")
         else:
             print(f"{status_marker(CROSS)} zer0dex not running on port {port}")
+        sys.exit(1)
+    except (http.client.HTTPException, OSError):
+        print("Error: could not read a complete response from zer0dex server.")
         sys.exit(1)
     except (json.JSONDecodeError, UnicodeDecodeError):
         print("Error: zer0dex server returned an invalid JSON response.")
@@ -686,6 +692,9 @@ def cmd_add(args):
             )
         else:
             print(f"Error: zer0dex server not running on port {port}. Run: zer0dex serve")
+        sys.exit(1)
+    except (http.client.HTTPException, OSError):
+        print("Error: could not read a complete response from zer0dex server.")
         sys.exit(1)
     except (json.JSONDecodeError, UnicodeDecodeError):
         print("Error: zer0dex server returned an invalid JSON response.")
