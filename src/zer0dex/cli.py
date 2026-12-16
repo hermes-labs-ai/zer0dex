@@ -681,8 +681,8 @@ def cmd_add(args):
     except (urllib.error.URLError, TimeoutError) as exc:
         if _is_timeout_error(exc):
             print(
-                "Error: zer0dex add request timed out after 30 seconds; the text may "
-                "still have been stored. Check with 'zer0dex query' before retrying."
+                f"Error: zer0dex add request to port {port} timed out after 30 seconds; "
+                "the text may still have been stored. Check with 'zer0dex query' before retrying."
             )
         else:
             print(f"Error: zer0dex server not running on port {port}. Run: zer0dex serve")
