@@ -596,11 +596,15 @@ class TestCliLocalServerExchange:
             getattr(cli, f"cmd_{command}")(args)
 
         assert exit_info.value.code == 1
-        output = capsys.readouterr().out
+        captured = capsys.readouterr()
+        output = captured.out
         assert "timed out" in output or "did not respond" in output
+        assert f"port {args.port}" in output
+        assert sum(line.startswith("Error:") for line in output.splitlines()) == 1
+        assert "Traceback" not in captured.err
         if command == "add":
-            assert "may still have been stored" in output
-            assert "before retrying" in output
+            assert "request may already have succeeded" in output
+            assert "does not establish that retrying is safe" in output
 
     @pytest.mark.parametrize(
         ("command", "args", "timeout"),
@@ -654,7 +658,8 @@ class TestCliLocalServerExchange:
         output = capsys.readouterr().out
         assert "did not respond" in output or "timed out" in output
         if command == "add":
-            assert "may still have been stored" in output
+            assert "request may already have succeeded" in output
+            assert "does not establish that retrying is safe" in output
 
     @pytest.mark.parametrize(
         ("command", "args"),
@@ -673,6 +678,49 @@ class TestCliLocalServerExchange:
 
         assert exit_info.value.code == 1
         assert "invalid JSON response" in capsys.readouterr().out
+
+    @pytest.mark.parametrize(
+        ("command", "args"),
+        [
+            ("status", SimpleNamespace(port=18420)),
+            ("query", SimpleNamespace(text="query", limit=5, port=18420)),
+            ("add", SimpleNamespace(text="new fact", port=18420)),
+        ],
+    )
+    def test_commands_report_invalid_utf8_responses(self, monkeypatch, capsys, command, args):
+        monkeypatch.setattr(cli, "load_config", lambda: {})
+        monkeypatch.setattr(cli.urllib.request, "urlopen", lambda *a, **kw: BytesIO(b"\xff"))
+
+        with pytest.raises(SystemExit) as exit_info:
+            getattr(cli, f"cmd_{command}")(args)
+
+        assert exit_info.value.code == 1
+        captured = capsys.readouterr()
+        assert "invalid JSON response" in captured.out
+        assert "Traceback" not in captured.err
+
+    @pytest.mark.parametrize(
+        ("command", "args"),
+        [
+            ("status", SimpleNamespace(port=18420)),
+            ("query", SimpleNamespace(text="query", limit=5, port=18420)),
+            ("add", SimpleNamespace(text="new fact", port=18420)),
+        ],
+    )
+    @pytest.mark.parametrize("response", [b"null", b"[]"])
+    def test_commands_reject_unexpected_json_structures(
+        self, monkeypatch, capsys, command, args, response
+    ):
+        monkeypatch.setattr(cli, "load_config", lambda: {})
+        monkeypatch.setattr(cli.urllib.request, "urlopen", lambda *a, **kw: BytesIO(response))
+
+        with pytest.raises(SystemExit) as exit_info:
+            getattr(cli, f"cmd_{command}")(args)
+
+        assert exit_info.value.code == 1
+        captured = capsys.readouterr()
+        assert "unexpected JSON response" in captured.out
+        assert "Traceback" not in captured.err
 
     @pytest.mark.parametrize(
         ("command", "args"),

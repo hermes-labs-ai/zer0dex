@@ -608,7 +608,15 @@ def cmd_query(args):
         req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
         resp = urllib.request.urlopen(req, timeout=5)
         result = json.loads(resp.read())
+        if not isinstance(result, dict):
+            print("Error: zer0dex server returned an unexpected JSON response.")
+            sys.exit(1)
         memories = result.get("memories", [])
+        if not isinstance(memories, list) or any(
+            not isinstance(memory, dict) for memory in memories
+        ):
+            print("Error: zer0dex server returned an unexpected JSON response.")
+            sys.exit(1)
         if not memories:
             print("No relevant memories found.")
             return
@@ -639,6 +647,9 @@ def cmd_status(args):
     try:
         resp = urllib.request.urlopen(url, timeout=3)
         result = json.loads(resp.read())
+        if not isinstance(result, dict):
+            print("Error: zer0dex server returned an unexpected JSON response.")
+            sys.exit(1)
         print(f"{status_marker(CHECK)} zer0dex running on port {port}")
         print(f"   Memories: {result.get('count', '?')}")
         print(f"   Status: {result.get('status', '?')}")
@@ -667,8 +678,14 @@ def cmd_add(args):
         req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
         resp = urllib.request.urlopen(req, timeout=30)
         result = json.loads(resp.read())
+        if not isinstance(result, dict):
+            print("Error: zer0dex server returned an unexpected JSON response.")
+            sys.exit(1)
         count = result.get("count", 0)
         memories = result.get("memories", [])
+        if not isinstance(memories, list):
+            print("Error: zer0dex server returned an unexpected JSON response.")
+            sys.exit(1)
         if count == 0:
             print("Error: zer0dex stored 0 memories for this text.")
             print(
@@ -688,7 +705,8 @@ def cmd_add(args):
         if _is_timeout_error(exc):
             print(
                 f"Error: zer0dex add request to port {port} timed out after 30 seconds; "
-                "the text may still have been stored. Check with 'zer0dex query' before retrying."
+                "the request may already have succeeded. A missing result from "
+                "'zer0dex query' does not establish that retrying is safe."
             )
         else:
             print(f"Error: zer0dex server not running on port {port}. Run: zer0dex serve")
