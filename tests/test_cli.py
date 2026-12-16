@@ -570,6 +570,287 @@ class TestCliLocalServerExchange:
         assert "Added 0 memory" not in output
         assert "Error" in output
 
+    @pytest.mark.parametrize(
+        ("command", "args", "timeout"),
+        [
+            ("status", SimpleNamespace(port=18420), 3),
+            ("query", SimpleNamespace(text="query", limit=5, port=18420), 5),
+            ("add", SimpleNamespace(text="new fact", port=18420), 30),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "timeout_error",
+        [TimeoutError("timed out"), urllib.error.URLError(TimeoutError("timed out"))],
+    )
+    def test_commands_report_server_timeouts(
+        self, monkeypatch, capsys, command, args, timeout, timeout_error
+    ):
+        monkeypatch.setattr(cli, "load_config", lambda: {})
+
+        def timeout_request(*request_args, **request_kwargs):
+            assert request_kwargs["timeout"] == timeout
+            raise timeout_error
+
+        monkeypatch.setattr(cli.urllib.request, "urlopen", timeout_request)
+        with pytest.raises(SystemExit) as exit_info:
+            getattr(cli, f"cmd_{command}")(args)
+
+        assert exit_info.value.code == 1
+        captured = capsys.readouterr()
+        output = captured.out
+        assert "timed out" in output or "did not respond" in output
+        assert f"port {args.port}" in output
+        assert sum(line.startswith("Error:") for line in output.splitlines()) == 1
+        assert "Traceback" not in captured.err
+        if command == "add":
+            assert "request may already have succeeded" in output
+            assert "does not establish that retrying is safe" in output
+
+    @pytest.mark.parametrize(
+        ("command", "args", "timeout"),
+        [
+            ("status", SimpleNamespace(port=None), 3),
+            ("query", SimpleNamespace(text="query", limit=5, port=None), 5),
+            ("add", SimpleNamespace(text="new fact", port=None), 30),
+        ],
+    )
+    def test_commands_handle_a_server_that_accepts_but_does_not_respond(
+        self, monkeypatch, capsys, command, args, timeout
+    ):
+        class StalledHandler(BaseHTTPRequestHandler):
+            def log_message(self, format, *args):
+                pass
+
+            def _stall(self):
+                self.server.request_received.set()
+                self.server.release_request.wait()
+
+            do_GET = _stall
+            do_POST = _stall
+
+        server = HTTPServer(("127.0.0.1", 0), StalledHandler)
+        server.request_received = threading.Event()
+        server.release_request = threading.Event()
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        args.port = server.server_port
+        monkeypatch.setattr(cli, "load_config", lambda: {})
+        original_urlopen = cli.urllib.request.urlopen
+
+        def shorten_test_timeout(request, timeout):
+            assert timeout == timeout_value
+            return original_urlopen(request, timeout=0.05)
+
+        timeout_value = timeout
+        monkeypatch.setattr(cli.urllib.request, "urlopen", shorten_test_timeout)
+
+        try:
+            with pytest.raises(SystemExit) as exit_info:
+                getattr(cli, f"cmd_{command}")(args)
+            assert exit_info.value.code == 1
+            assert server.request_received.wait(timeout=1)
+        finally:
+            server.release_request.set()
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+        output = capsys.readouterr().out
+        assert "did not respond" in output or "timed out" in output
+        if command == "add":
+            assert "request may already have succeeded" in output
+            assert "does not establish that retrying is safe" in output
+
+    @pytest.mark.parametrize(
+        ("command", "args"),
+        [
+            ("status", SimpleNamespace(port=18420)),
+            ("query", SimpleNamespace(text="query", limit=5, port=18420)),
+            ("add", SimpleNamespace(text="new fact", port=18420)),
+        ],
+    )
+    def test_commands_report_non_json_responses(self, monkeypatch, capsys, command, args):
+        monkeypatch.setattr(cli, "load_config", lambda: {})
+        monkeypatch.setattr(cli.urllib.request, "urlopen", lambda *a, **kw: BytesIO(b"<html>"))
+
+        with pytest.raises(SystemExit) as exit_info:
+            getattr(cli, f"cmd_{command}")(args)
+
+        assert exit_info.value.code == 1
+        assert "invalid JSON response" in capsys.readouterr().out
+
+    @pytest.mark.parametrize(
+        ("command", "args"),
+        [
+            ("status", SimpleNamespace(port=18420)),
+            ("query", SimpleNamespace(text="query", limit=5, port=18420)),
+            ("add", SimpleNamespace(text="new fact", port=18420)),
+        ],
+    )
+    def test_commands_report_invalid_utf8_responses(self, monkeypatch, capsys, command, args):
+        monkeypatch.setattr(cli, "load_config", lambda: {})
+        monkeypatch.setattr(cli.urllib.request, "urlopen", lambda *a, **kw: BytesIO(b"\xff"))
+
+        with pytest.raises(SystemExit) as exit_info:
+            getattr(cli, f"cmd_{command}")(args)
+
+        assert exit_info.value.code == 1
+        captured = capsys.readouterr()
+        assert "invalid JSON response" in captured.out
+        assert "Traceback" not in captured.err
+
+    @pytest.mark.parametrize(
+        ("command", "args"),
+        [
+            ("status", SimpleNamespace(port=18420)),
+            ("query", SimpleNamespace(text="query", limit=5, port=18420)),
+            ("add", SimpleNamespace(text="new fact", port=18420)),
+        ],
+    )
+    @pytest.mark.parametrize("response", [b"null", b"[]"])
+    def test_commands_reject_unexpected_json_structures(
+        self, monkeypatch, capsys, command, args, response
+    ):
+        monkeypatch.setattr(cli, "load_config", lambda: {})
+        monkeypatch.setattr(cli.urllib.request, "urlopen", lambda *a, **kw: BytesIO(response))
+
+        with pytest.raises(SystemExit) as exit_info:
+            getattr(cli, f"cmd_{command}")(args)
+
+        assert exit_info.value.code == 1
+        captured = capsys.readouterr()
+        assert "unexpected JSON response" in captured.out
+        assert "Traceback" not in captured.err
+
+    @pytest.mark.parametrize(
+        ("command", "args", "response"),
+        [
+            ("status", SimpleNamespace(port=18420), {"status": "ok"}),
+            ("status", SimpleNamespace(port=18420), {"status": None, "count": 0}),
+            ("status", SimpleNamespace(port=18420), {"status": "ok", "count": None}),
+            ("status", SimpleNamespace(port=18420), {"status": "ok", "count": "0"}),
+            ("status", SimpleNamespace(port=18420), {"status": "ok", "count": True}),
+            ("status", SimpleNamespace(port=18420), {"status": "ok", "count": -1}),
+            ("query", SimpleNamespace(text="query", limit=5, port=18420), {}),
+            ("query", SimpleNamespace(text="query", limit=5, port=18420), {"memories": None}),
+            (
+                "query",
+                SimpleNamespace(text="query", limit=5, port=18420),
+                {"memories": [{"text": "memory"}]},
+            ),
+            (
+                "query",
+                SimpleNamespace(text="query", limit=5, port=18420),
+                {"memories": [{"text": "memory", "score": "not-a-number"}]},
+            ),
+            (
+                "query",
+                SimpleNamespace(text="query", limit=5, port=18420),
+                {"memories": [{"text": "memory", "score": None}]},
+            ),
+            (
+                "query",
+                SimpleNamespace(text="query", limit=5, port=18420),
+                {"memories": [{"text": "memory", "score": True}]},
+            ),
+            (
+                "query",
+                SimpleNamespace(text="query", limit=5, port=18420),
+                {"memories": [{"text": None, "score": 0.5}]},
+            ),
+            ("add", SimpleNamespace(text="new fact", port=18420), {}),
+            (
+                "add",
+                SimpleNamespace(text="new fact", port=18420),
+                {"count": 1},
+            ),
+            (
+                "add",
+                SimpleNamespace(text="new fact", port=18420),
+                {"count": None, "memories": []},
+            ),
+            (
+                "add",
+                SimpleNamespace(text="new fact", port=18420),
+                {"count": 0, "memories": None},
+            ),
+            (
+                "add",
+                SimpleNamespace(text="new fact", port=18420),
+                {"count": True, "memories": ["new fact"]},
+            ),
+            (
+                "add",
+                SimpleNamespace(text="new fact", port=18420),
+                {"count": 1, "memories": [None]},
+            ),
+            (
+                "add",
+                SimpleNamespace(text="new fact", port=18420),
+                {"count": 2, "memories": ["new fact"]},
+            ),
+        ],
+    )
+    def test_commands_reject_missing_or_malformed_response_fields(
+        self, monkeypatch, capsys, command, args, response
+    ):
+        monkeypatch.setattr(cli, "load_config", lambda: {})
+        body = json.dumps(response).encode()
+        monkeypatch.setattr(
+            cli.urllib.request, "urlopen", lambda *a, **kw: BytesIO(body)
+        )
+
+        with pytest.raises(SystemExit) as exit_info:
+            getattr(cli, f"cmd_{command}")(args)
+
+        assert exit_info.value.code == 1
+        captured = capsys.readouterr()
+        assert "unexpected JSON response" in captured.out
+        assert "Traceback" not in captured.err
+
+    def test_query_preserves_valid_empty_result(self, monkeypatch, capsys):
+        monkeypatch.setattr(cli, "load_config", lambda: {})
+        monkeypatch.setattr(
+            cli.urllib.request,
+            "urlopen",
+            lambda *a, **kw: BytesIO(b'{"memories": []}'),
+        )
+
+        cli.cmd_query(SimpleNamespace(text="query", limit=5, port=18420))
+
+        assert capsys.readouterr().out.strip() == "No relevant memories found."
+
+    @pytest.mark.parametrize(
+        ("command", "args"),
+        [
+            ("status", SimpleNamespace(port=18420)),
+            ("query", SimpleNamespace(text="query", limit=5, port=18420)),
+            ("add", SimpleNamespace(text="new fact", port=18420)),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "read_error",
+        [IncompleteRead(b"partial"), ConnectionResetError("reset by peer")],
+    )
+    def test_commands_handle_incomplete_response_reads(
+        self, monkeypatch, capsys, command, args, read_error
+    ):
+        monkeypatch.setattr(cli, "load_config", lambda: {})
+
+        class FailingResponse:
+            def read(self):
+                raise read_error
+
+        monkeypatch.setattr(cli.urllib.request, "urlopen", lambda *a, **kw: FailingResponse())
+
+        with pytest.raises(SystemExit) as exit_info:
+            getattr(cli, f"cmd_{command}")(args)
+
+        assert exit_info.value.code == 1
+        captured = capsys.readouterr()
+        assert "could not read a complete response" in captured.out
+        assert "Traceback" not in captured.err
+
 
 SRC_DIR = str(Path(__file__).resolve().parent.parent / "src")
 ALL_MARKERS = [CHECK, CROSS, BULLET, DASH]
