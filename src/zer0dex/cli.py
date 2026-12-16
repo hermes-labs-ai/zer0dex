@@ -29,6 +29,7 @@ import urllib.error
 import urllib.parse
 import urllib.response
 from importlib.metadata import PackageNotFoundError, version as _pkg_version
+from numbers import Real
 from pathlib import Path
 
 if __package__:
@@ -611,9 +612,13 @@ def cmd_query(args):
         if not isinstance(result, dict):
             print("Error: zer0dex server returned an unexpected JSON response.")
             sys.exit(1)
-        memories = result.get("memories", [])
+        memories = result.get("memories")
         if not isinstance(memories, list) or any(
-            not isinstance(memory, dict) for memory in memories
+            not isinstance(memory, dict)
+            or not isinstance(memory.get("text"), str)
+            or not isinstance(memory.get("score"), Real)
+            or isinstance(memory.get("score"), bool)
+            for memory in memories
         ):
             print("Error: zer0dex server returned an unexpected JSON response.")
             sys.exit(1)
@@ -650,9 +655,19 @@ def cmd_status(args):
         if not isinstance(result, dict):
             print("Error: zer0dex server returned an unexpected JSON response.")
             sys.exit(1)
+        count = result.get("count")
+        status = result.get("status")
+        if (
+            status != "ok"
+            or not isinstance(count, int)
+            or isinstance(count, bool)
+            or count < 0
+        ):
+            print("Error: zer0dex server returned an unexpected JSON response.")
+            sys.exit(1)
         print(f"{status_marker(CHECK)} zer0dex running on port {port}")
-        print(f"   Memories: {result.get('count', '?')}")
-        print(f"   Status: {result.get('status', '?')}")
+        print(f"   Memories: {count}")
+        print(f"   Status: {status}")
     except (urllib.error.URLError, TimeoutError) as exc:
         if _is_timeout_error(exc):
             print(f"Error: zer0dex server on port {port} did not respond within 3 seconds.")
@@ -681,9 +696,16 @@ def cmd_add(args):
         if not isinstance(result, dict):
             print("Error: zer0dex server returned an unexpected JSON response.")
             sys.exit(1)
-        count = result.get("count", 0)
-        memories = result.get("memories", [])
-        if not isinstance(memories, list):
+        count = result.get("count")
+        memories = result.get("memories")
+        if (
+            not isinstance(count, int)
+            or isinstance(count, bool)
+            or count < 0
+            or not isinstance(memories, list)
+            or any(not isinstance(memory, str) for memory in memories)
+            or count != len(memories)
+        ):
             print("Error: zer0dex server returned an unexpected JSON response.")
             sys.exit(1)
         if count == 0:
