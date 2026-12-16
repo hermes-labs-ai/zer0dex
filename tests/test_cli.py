@@ -570,6 +570,110 @@ class TestCliLocalServerExchange:
         assert "Added 0 memory" not in output
         assert "Error" in output
 
+    @pytest.mark.parametrize(
+        ("command", "args", "timeout"),
+        [
+            ("status", SimpleNamespace(port=18420), 3),
+            ("query", SimpleNamespace(text="query", limit=5, port=18420), 5),
+            ("add", SimpleNamespace(text="new fact", port=18420), 30),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "timeout_error",
+        [TimeoutError("timed out"), urllib.error.URLError(TimeoutError("timed out"))],
+    )
+    def test_commands_report_server_timeouts(
+        self, monkeypatch, capsys, command, args, timeout, timeout_error
+    ):
+        monkeypatch.setattr(cli, "load_config", lambda: {})
+
+        def timeout_request(*request_args, **request_kwargs):
+            assert request_kwargs["timeout"] == timeout
+            raise timeout_error
+
+        monkeypatch.setattr(cli.urllib.request, "urlopen", timeout_request)
+        with pytest.raises(SystemExit) as exit_info:
+            getattr(cli, f"cmd_{command}")(args)
+
+        assert exit_info.value.code == 1
+        output = capsys.readouterr().out
+        assert "timed out" in output or "did not respond" in output
+        if command == "add":
+            assert "may still have been stored" in output
+            assert "before retrying" in output
+
+    @pytest.mark.parametrize(
+        ("command", "args", "timeout"),
+        [
+            ("status", SimpleNamespace(port=None), 3),
+            ("query", SimpleNamespace(text="query", limit=5, port=None), 5),
+            ("add", SimpleNamespace(text="new fact", port=None), 30),
+        ],
+    )
+    def test_commands_handle_a_server_that_accepts_but_does_not_respond(
+        self, monkeypatch, capsys, command, args, timeout
+    ):
+        class StalledHandler(BaseHTTPRequestHandler):
+            def log_message(self, format, *args):
+                pass
+
+            def _stall(self):
+                self.server.request_received.set()
+                self.server.release_request.wait()
+
+            do_GET = _stall
+            do_POST = _stall
+
+        server = HTTPServer(("127.0.0.1", 0), StalledHandler)
+        server.request_received = threading.Event()
+        server.release_request = threading.Event()
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        args.port = server.server_port
+        monkeypatch.setattr(cli, "load_config", lambda: {})
+        original_urlopen = cli.urllib.request.urlopen
+
+        def shorten_test_timeout(request, timeout):
+            assert timeout == timeout_value
+            return original_urlopen(request, timeout=0.05)
+
+        timeout_value = timeout
+        monkeypatch.setattr(cli.urllib.request, "urlopen", shorten_test_timeout)
+
+        try:
+            with pytest.raises(SystemExit) as exit_info:
+                getattr(cli, f"cmd_{command}")(args)
+            assert exit_info.value.code == 1
+            assert server.request_received.wait(timeout=1)
+        finally:
+            server.release_request.set()
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+        output = capsys.readouterr().out
+        assert "did not respond" in output or "timed out" in output
+        if command == "add":
+            assert "may still have been stored" in output
+
+    @pytest.mark.parametrize(
+        ("command", "args"),
+        [
+            ("status", SimpleNamespace(port=18420)),
+            ("query", SimpleNamespace(text="query", limit=5, port=18420)),
+            ("add", SimpleNamespace(text="new fact", port=18420)),
+        ],
+    )
+    def test_commands_report_non_json_responses(self, monkeypatch, capsys, command, args):
+        monkeypatch.setattr(cli, "load_config", lambda: {})
+        monkeypatch.setattr(cli.urllib.request, "urlopen", lambda *a, **kw: BytesIO(b"<html>"))
+
+        with pytest.raises(SystemExit) as exit_info:
+            getattr(cli, f"cmd_{command}")(args)
+
+        assert exit_info.value.code == 1
+        assert "invalid JSON response" in capsys.readouterr().out
+
 
 SRC_DIR = str(Path(__file__).resolve().parent.parent / "src")
 ALL_MARKERS = [CHECK, CROSS, BULLET, DASH]

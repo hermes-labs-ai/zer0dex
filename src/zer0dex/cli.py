@@ -591,6 +591,12 @@ def cmd_stop(args):
     print(f"{status_marker(CHECK)} zer0dex server stopped (PID {pid}).")
 
 
+def _is_timeout_error(exc: Exception) -> bool:
+    return isinstance(exc, TimeoutError) or (
+        isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, TimeoutError)
+    )
+
+
 def cmd_query(args):
     """Query the running server."""
     config = load_config()
@@ -610,8 +616,14 @@ def cmd_query(args):
             score = m.get("score", 0)
             text = m.get("text", "")
             print(f"  [{score:.3f}] {text}")
-    except urllib.error.URLError:
-        print(f"Error: zer0dex server not running on port {port}. Run: zer0dex serve")
+    except (urllib.error.URLError, TimeoutError) as exc:
+        if _is_timeout_error(exc):
+            print(f"Error: zer0dex server on port {port} did not respond within 5 seconds.")
+        else:
+            print(f"Error: zer0dex server not running on port {port}. Run: zer0dex serve")
+        sys.exit(1)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        print("Error: zer0dex server returned an invalid JSON response.")
         sys.exit(1)
 
 
@@ -627,8 +639,14 @@ def cmd_status(args):
         print(f"{status_marker(CHECK)} zer0dex running on port {port}")
         print(f"   Memories: {result.get('count', '?')}")
         print(f"   Status: {result.get('status', '?')}")
-    except urllib.error.URLError:
-        print(f"{status_marker(CROSS)} zer0dex not running on port {port}")
+    except (urllib.error.URLError, TimeoutError) as exc:
+        if _is_timeout_error(exc):
+            print(f"Error: zer0dex server on port {port} did not respond within 3 seconds.")
+        else:
+            print(f"{status_marker(CROSS)} zer0dex not running on port {port}")
+        sys.exit(1)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        print("Error: zer0dex server returned an invalid JSON response.")
         sys.exit(1)
 
 
@@ -660,8 +678,17 @@ def cmd_add(args):
         print(f"{status_marker(CHECK)} Added {count} memory(ies):")
         for m in memories:
             print(f"  {status_marker(BULLET)} {m}")
-    except urllib.error.URLError:
-        print(f"Error: zer0dex server not running on port {port}. Run: zer0dex serve")
+    except (urllib.error.URLError, TimeoutError) as exc:
+        if _is_timeout_error(exc):
+            print(
+                "Error: zer0dex add request timed out after 30 seconds; the text may "
+                "still have been stored. Check with 'zer0dex query' before retrying."
+            )
+        else:
+            print(f"Error: zer0dex server not running on port {port}. Run: zer0dex serve")
+        sys.exit(1)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        print("Error: zer0dex server returned an invalid JSON response.")
         sys.exit(1)
 
 
