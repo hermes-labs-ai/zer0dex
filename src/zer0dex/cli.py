@@ -29,6 +29,7 @@ import urllib.error
 import urllib.parse
 import urllib.response
 from importlib.metadata import PackageNotFoundError, version as _pkg_version
+from numbers import Real
 from pathlib import Path
 
 if __package__:
@@ -591,6 +592,12 @@ def cmd_stop(args):
     print(f"{status_marker(CHECK)} zer0dex server stopped (PID {pid}).")
 
 
+def _is_timeout_error(exc: Exception) -> bool:
+    return isinstance(exc, TimeoutError) or (
+        isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, TimeoutError)
+    )
+
+
 def cmd_query(args):
     """Query the running server."""
     config = load_config()
@@ -602,7 +609,19 @@ def cmd_query(args):
         req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
         resp = urllib.request.urlopen(req, timeout=5)
         result = json.loads(resp.read())
-        memories = result.get("memories", [])
+        if not isinstance(result, dict):
+            print("Error: zer0dex server returned an unexpected JSON response.")
+            sys.exit(1)
+        memories = result.get("memories")
+        if not isinstance(memories, list) or any(
+            not isinstance(memory, dict)
+            or not isinstance(memory.get("text"), str)
+            or not isinstance(memory.get("score"), Real)
+            or isinstance(memory.get("score"), bool)
+            for memory in memories
+        ):
+            print("Error: zer0dex server returned an unexpected JSON response.")
+            sys.exit(1)
         if not memories:
             print("No relevant memories found.")
             return
@@ -610,8 +629,17 @@ def cmd_query(args):
             score = m.get("score", 0)
             text = m.get("text", "")
             print(f"  [{score:.3f}] {text}")
-    except urllib.error.URLError:
-        print(f"Error: zer0dex server not running on port {port}. Run: zer0dex serve")
+    except (urllib.error.URLError, TimeoutError) as exc:
+        if _is_timeout_error(exc):
+            print(f"Error: zer0dex server on port {port} did not respond within 5 seconds.")
+        else:
+            print(f"Error: zer0dex server not running on port {port}. Run: zer0dex serve")
+        sys.exit(1)
+    except (http.client.HTTPException, OSError):
+        print("Error: could not read a complete response from zer0dex server.")
+        sys.exit(1)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        print("Error: zer0dex server returned an invalid JSON response.")
         sys.exit(1)
 
 
@@ -624,11 +652,33 @@ def cmd_status(args):
     try:
         resp = urllib.request.urlopen(url, timeout=3)
         result = json.loads(resp.read())
+        if not isinstance(result, dict):
+            print("Error: zer0dex server returned an unexpected JSON response.")
+            sys.exit(1)
+        count = result.get("count")
+        status = result.get("status")
+        if (
+            status != "ok"
+            or not isinstance(count, int)
+            or isinstance(count, bool)
+            or count < 0
+        ):
+            print("Error: zer0dex server returned an unexpected JSON response.")
+            sys.exit(1)
         print(f"{status_marker(CHECK)} zer0dex running on port {port}")
-        print(f"   Memories: {result.get('count', '?')}")
-        print(f"   Status: {result.get('status', '?')}")
-    except urllib.error.URLError:
-        print(f"{status_marker(CROSS)} zer0dex not running on port {port}")
+        print(f"   Memories: {count}")
+        print(f"   Status: {status}")
+    except (urllib.error.URLError, TimeoutError) as exc:
+        if _is_timeout_error(exc):
+            print(f"Error: zer0dex server on port {port} did not respond within 3 seconds.")
+        else:
+            print(f"{status_marker(CROSS)} zer0dex not running on port {port}")
+        sys.exit(1)
+    except (http.client.HTTPException, OSError):
+        print("Error: could not read a complete response from zer0dex server.")
+        sys.exit(1)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        print("Error: zer0dex server returned an invalid JSON response.")
         sys.exit(1)
 
 
@@ -643,8 +693,21 @@ def cmd_add(args):
         req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
         resp = urllib.request.urlopen(req, timeout=30)
         result = json.loads(resp.read())
-        count = result.get("count", 0)
-        memories = result.get("memories", [])
+        if not isinstance(result, dict):
+            print("Error: zer0dex server returned an unexpected JSON response.")
+            sys.exit(1)
+        count = result.get("count")
+        memories = result.get("memories")
+        if (
+            not isinstance(count, int)
+            or isinstance(count, bool)
+            or count < 0
+            or not isinstance(memories, list)
+            or any(not isinstance(memory, str) for memory in memories)
+            or count != len(memories)
+        ):
+            print("Error: zer0dex server returned an unexpected JSON response.")
+            sys.exit(1)
         if count == 0:
             print("Error: zer0dex stored 0 memories for this text.")
             print(
@@ -660,8 +723,21 @@ def cmd_add(args):
         print(f"{status_marker(CHECK)} Added {count} memory(ies):")
         for m in memories:
             print(f"  {status_marker(BULLET)} {m}")
-    except urllib.error.URLError:
-        print(f"Error: zer0dex server not running on port {port}. Run: zer0dex serve")
+    except (urllib.error.URLError, TimeoutError) as exc:
+        if _is_timeout_error(exc):
+            print(
+                f"Error: zer0dex add request to port {port} timed out after 30 seconds; "
+                "the request may already have succeeded. A missing result from "
+                "'zer0dex query' does not establish that retrying is safe."
+            )
+        else:
+            print(f"Error: zer0dex server not running on port {port}. Run: zer0dex serve")
+        sys.exit(1)
+    except (http.client.HTTPException, OSError):
+        print("Error: could not read a complete response from zer0dex server.")
+        sys.exit(1)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        print("Error: zer0dex server returned an invalid JSON response.")
         sys.exit(1)
 
 
