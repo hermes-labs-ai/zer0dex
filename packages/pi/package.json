@@ -19,7 +19,11 @@
     "extensions": ["./extension.js"],
     "image": "https://raw.githubusercontent.com/hermes-labs-ai/zer0dex/main/packages/pi/preview.png"
   },
-  "peerDependencies": { "@earendil-works/pi-coding-agent": "*" },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  },
+  "devDependencies": { "@earendil-works/pi-tui": "1.12.0" },
   "publishConfig": { "access": "public" },
   "scripts": { "test": "node --test" }
 }

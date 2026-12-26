@@ -1,5 +1,6 @@
 import { request } from "node:http";
 import { stripVTControlCharacters } from "node:util";
+import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
 const HOST = "127.0.0.1";
 const LIMIT = 3;
@@ -60,6 +61,51 @@ export function query(port, text, signal = AbortSignal.timeout(5000)) {
   });
 }
 
+// Pi forwards prompt titles to other extensions. Keep private text in the
+// rendered component, including when the user backs out without drafting.
+function review(ui, quote) {
+  const title = "zer0dex · Review before drafting";
+  return ui.custom((tui, theme, keys, done) => {
+    let draft = false;
+    let fits = false;
+    return {
+      invalidate() {},
+      render(width) {
+        const rows = tui.terminal.rows;
+        const body = wrapTextWithAnsi(quote, Math.max(1, width - 2));
+        fits = width >= 42 && body.length + 6 <= rows;
+        if (!fits) {
+          draft = false;
+          return [truncateToWidth(" Enlarge terminal to review · Esc cancels", width)];
+        }
+        const option = (text, selected) =>
+          selected ? theme.fg("accent", " → " + text) : "   " + text;
+        return [
+          theme.fg("accent", " " + title),
+          ...body.map(line => " " + line),
+          theme.fg("muted", " Pi and extensions can read the draft."),
+          option(BACK, !draft),
+          option(DRAFT, draft),
+          theme.fg("dim", " ↑↓ move · Enter select · Esc cancel"),
+        ];
+      },
+      handleInput(key) {
+        if (keys.matches(key, "tui.select.cancel")) return done(undefined);
+        if (!fits) return;
+        if (keys.matches(key, "tui.select.confirm")) return done(draft ? DRAFT : BACK);
+        if (keys.matches(key, "tui.select.up") || key === "k") draft = false;
+        else if (keys.matches(key, "tui.select.down") || key === "j") draft = true;
+        else return;
+        tui.requestRender();
+      },
+    };
+  }, {
+    overlay: true,
+    overlayOptions: { width: "100%" },
+    blocked: { kind: "question", message: title },
+  });
+}
+
 async function preview(ui, matches) {
   const options = matches.map((text, i) => `${i + 1}  ${clip(text, 72)}`);
   while (true) {
@@ -67,14 +113,9 @@ async function preview(ui, matches) {
     const match = matches[options.indexOf(selected)];
     if (!match) return;
 
-    // Pi reports the first title line to the terminal. Keep it free of note text.
     // Escape paste markers so a later paste cannot silently expand the quotation.
     const quote = JSON.stringify(match).replaceAll("[paste #", "\\u005bpaste #");
-    const choice = await ui.select(
-      "zer0dex · Review before drafting\n\n" + quote +
-        "\n\nPi and its extensions can read the draft. Only you decide when to send.",
-      [BACK, DRAFT],
-    );
+    const choice = await review(ui, quote);
     if (choice === BACK) continue;
     if (choice !== DRAFT) return;
     if (ui.getEditorText() !== "") {

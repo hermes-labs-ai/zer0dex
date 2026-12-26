@@ -6,9 +6,13 @@ Was Atlas cleared for production, or just staging? Run `/zer0dex`, preview up to
 
 ![Pi shows a retrieved Atlas staging decision. Back to matches is selected by default. Putting the excerpt in the editor is a separate choice.](https://raw.githubusercontent.com/hermes-labs-ai/zer0dex/main/packages/pi/preview.png)
 
+*Illustrative preview. The starter note records only the staging target. Check extra details such as dates and owners against the original.*
+
 ## Install from source
 
-Use [Pi](https://pi.dev/) in an interactive terminal with Node.js 22.19 or later. The extension connects to a running [zer0dex](https://github.com/hermes-labs-ai/zer0dex#try-it-locally) server. If you need a first store, the linked quickstart seeds a small Project Atlas note with Python, Ollama and two local models.
+Use [Pi](https://pi.dev/) in an interactive terminal with Node.js 22.19 or later and a running local zer0dex server. Tested with Pi 1.12.0 and zer0dex 0.1.4. Pi provides the terminal UI.
+
+**Already using zer0dex?** Keep your store and server. Review the [extension code](https://github.com/hermes-labs-ai/zer0dex/blob/main/packages/pi/extension.js) before installing. Pi extensions run with your user permissions.
 
 ```sh
 git clone --depth 1 https://github.com/hermes-labs-ai/zer0dex.git
@@ -19,12 +23,15 @@ Keep that checkout in place. Pi loads the extension directly from it. If you alr
 
 Once the package is published on npm, you can instead use `pi install npm:@hermes-labs/zer0dex-pi`. Install only one copy.
 
+**Need a first store?** The [zer0dex quickstart](https://github.com/hermes-labs-ai/zer0dex#try-it-locally) seeds a Project Atlas note using Python 3.11 or 3.12, Ollama and two local models (`nomic-embed-text` and `mistral:7b`). Allow time for the model downloads. Set `MEM0_TELEMETRY=false` before setup to disable Mem0 usage reporting.
+
 ## Try one decision
 
 1. In the directory where you seeded your notes, run `zer0dex status`. If the server is stopped, run `zer0dex serve` there and leave it open.
 2. Start `pi` in your project. Run `/zer0dex` on its own. In the search dialog, type `Project Atlas deployment` or a project and topic from your own notes.
-3. Pick a match. With the example note, look for **staging**. Check it against the source. Extraction can change details and saved memories can go stale.
-4. Choose **Put this excerpt in the editor**. Add a question such as “Which deployment checks still need confirmation?” Review the draft before sending it to your configured model. Press **Esc** in either dialog to leave without drafting.
+3. Pick a match. Results appear in server order. With the example note, look for **staging**. Check it against the source. Extraction can change details and saved memories can go stale.
+4. The preview defaults to **Back to matches**. If the whole quote does not fit, enlarge the terminal. Press **Esc** to leave without drafting. To use the quote, move down to **Put this excerpt in the editor** and press **Enter**.
+5. Add a question such as “Which deployment checks still need confirmation?” Review the draft before sending it to your configured model.
 
 If the results are empty, check the memory count and try a more specific phrase. For a different local port, start Pi with `ZER0DEX_PORT=18421 pi` and check the destination in the dialog before searching.
 

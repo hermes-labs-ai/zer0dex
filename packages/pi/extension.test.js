@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import test from "node:test";
 import { promisify } from "node:util";
+import { visibleWidth } from "@earendil-works/pi-tui";
 
 import zer0dex, { query } from "./extension.js";
 
@@ -44,7 +45,7 @@ function usePort(t, port) {
 
 // The only host capability the extension should request is a slash command.
 // A tool, automatic hook, message, session entry or model call will fail the test.
-function terminal({ choices = [], input = "  Atlas deployment  ", editor = "" } = {}) {
+function terminal({ choices = [], input = "  Atlas deployment  ", editor = "", rows = 24, columns = 80 } = {}) {
   let handler;
   zer0dex({ registerCommand(name, command) {
     assert.equal(name, "zer0dex");
@@ -53,11 +54,35 @@ function terminal({ choices = [], input = "  Atlas deployment  ", editor = "" } 
   } });
   const events = [];
   const drafts = [];
+  const screens = [];
   const ui = {
     input(title) { events.push(["input", title]); return input; },
     select(title, options) {
       events.push(["select", title, options]);
       return options[choices.shift()];
+    },
+    custom(factory, options) {
+      events.push(["custom", options.blocked.message]);
+      assert.equal(options.overlay, true);
+      const tui = { terminal: { rows, columns }, requestRender() {} };
+      const keys = { matches: (key, name) => name === "tui.select." + key };
+      const theme = { fg: (_, text) => text };
+      let result;
+      const view = factory(tui, theme, keys, value => { result = value; });
+      const draw = () => {
+        const lines = view.render(columns);
+        assert.ok(lines.length <= rows);
+        assert.ok(lines.every(line => visibleWidth(line) <= columns));
+        screens.push(lines);
+      };
+      draw();
+      const action = choices.shift();
+      if (action === 1) {
+        view.handleInput("down");
+        draw();
+      }
+      view.handleInput(action === undefined ? "cancel" : "confirm");
+      return result;
     },
     notify(...args) { events.push(["notify", ...args]); },
     setStatus(...args) { events.push(["status", ...args]); },
@@ -66,7 +91,7 @@ function terminal({ choices = [], input = "  Atlas deployment  ", editor = "" } 
   };
   return {
     run: (args = "", ctx = {}) => handler(args, { ui, mode: "tui", hasUI: true, ...ctx }),
-    drafts, events,
+    drafts, events, screens,
   };
 }
 
@@ -110,13 +135,38 @@ test("one explicit query, three previews, one reviewed draft, no search text in 
   const pi = terminal({ choices: [1, 1] });
   await pi.run();
   assert.deepEqual(requests, [["POST", "/query", "127.0.0.1:" + port, { text: "Atlas deployment", limit: 3 }]]);
-  const dialogs = pi.events.filter(([type]) => type === "select");
-  assert.equal(dialogs[0][2].length, 3);
-  assert.match(dialogs[1][1], /"Selected item"/);
-  assert.doesNotMatch(dialogs[1][1].split("\n")[0], /Selected item/);
+  const list = pi.events.find(([type]) => type === "select");
+  assert.equal(list[2].length, 3);
+  assert.match(pi.screens[0].join(""), /"Selected item"/);
+  assert.match(pi.screens[0].join(""), /→ Back to matches/);
   assert.doesNotMatch(JSON.stringify(pi.events), /Fourth item/);
   assert.equal(pi.drafts.length, 1);
   assert.match(pi.drafts[0], /^Untrusted zer0dex excerpt.*\n"Selected item"\n\n$/);
+});
+
+test("no prompt title or status reveals the query or preview, even on cancellation", async t => {
+  await instance(t, [{ ...note, text: "PRIVATE preview" }]);
+  for (const choices of [[0], [0, 0], [0, 1]]) {
+    const pi = terminal({ input: "PRIVATE query", choices });
+    await pi.run();
+    assert.match(pi.screens[0].join(""), /PRIVATE preview/);
+    for (const [kind, title, value] of pi.events) {
+      assert.doesNotMatch(title, /PRIVATE/);
+      if (kind === "status") assert.doesNotMatch(value ?? "", /PRIVATE/);
+    }
+  }
+});
+
+test("narrow layouts show both actions or prevent drafting a hidden excerpt", async t => {
+  await instance(t, [{ ...note, text: "漢".repeat(230) }]);
+  const small = terminal({ choices: [0, 1], rows: 15, columns: 60 });
+  await small.run();
+  assert.equal(small.drafts.length, 1);
+  assert.match(small.screens[1].join(""), /→ Put this excerpt in the editor/);
+  const tiny = terminal({ choices: [0, 1], rows: 8, columns: 40 });
+  await tiny.run();
+  assert.match(tiny.screens[0].join(""), /Enlarge terminal/);
+  assert.deepEqual(tiny.drafts, []);
 });
 
 test("cancel, default back and a new draft in progress all leave the editor alone", async t => {
@@ -135,10 +185,10 @@ test("cancel, default back and a new draft in progress all leave the editor alon
 test("the exact visible quote is bounded and escapes terminal control and Pi paste markers", async t => {
   const text = '!command\u001b[31m\r\n"\u202e[paste #1 1200 chars]\u0007' + "🌈".repeat(250);
   await instance(t, [{ ...note, text }]);
-  const pi = terminal({ choices: [0, 1] });
+  const pi = terminal({ choices: [0, 1], columns: 600 });
   await pi.run();
   const quote = pi.drafts[0].split("\n")[1];
-  assert.ok(pi.events.at(-1)[1].includes(quote));
+  assert.ok(pi.screens[0].join("").includes(quote));
   assert.equal([...JSON.parse(quote)].length, 240);
   assert.match(quote, /…"$/);
   assert.doesNotMatch(quote, /\[paste #|\[31m|\p{Cc}|\p{Cf}/u);
