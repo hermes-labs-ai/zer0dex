@@ -1,0 +1,29 @@
+{
+  "name": "@hermes-labs/zer0dex-pi",
+  "version": "0.1.0",
+  "description": "Find a past decision in your local zer0dex memory. Preview up to three matches in Pi and choose one excerpt for an unsent draft.",
+  "keywords": ["pi-package", "pi-extension", "zer0dex", "agent-memory", "local-first", "ollama"],
+  "author": "Hermes Labs",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hermes-labs-ai/zer0dex.git",
+    "directory": "packages/pi"
+  },
+  "homepage": "https://github.com/hermes-labs-ai/zer0dex/tree/main/packages/pi#readme",
+  "bugs": "https://github.com/hermes-labs-ai/zer0dex/issues",
+  "type": "module",
+  "engines": { "node": ">=22.19.0" },
+  "files": ["extension.js", "LICENSE"],
+  "pi": {
+    "extensions": ["./extension.js"],
+    "image": "https://raw.githubusercontent.com/hermes-labs-ai/zer0dex/main/packages/pi/preview.png"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  },
+  "devDependencies": { "@earendil-works/pi-tui": "1.12.0" },
+  "publishConfig": { "access": "public" },
+  "scripts": { "test": "node --test" }
+}

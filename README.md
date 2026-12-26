@@ -47,6 +47,8 @@ The query returns matching stored memories if extraction and retrieval succeeded
 
 Run `zer0dex stop` when finished. The configuration and store live in the current directory (`.zer0dex.json` and `.zer0dex/`); use a disposable directory for a trial. If `check` fails, confirm that Ollama is running and both models were pulled before seeding.
 
+**Using Pi?** [Install the Pi extension](https://github.com/hermes-labs-ai/zer0dex/tree/main/packages/pi#readme) and run `/zer0dex` while the server is running. Search for `Project Atlas deployment`, preview the matches and choose one excerpt for an unsent draft.
+
 ## Did a decision change after seeding?
 
 Editing or deleting a note can leave an old decision in memory. Running `seed` again adds chunks through mem0 without reconciling them against the source files.
