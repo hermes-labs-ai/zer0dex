@@ -13,16 +13,18 @@ The evaluation compares three memory retrieval approaches across n=97 test cases
 97 test cases across 3 categories:
 - **Direct recall** (n=82): Single-fact retrieval ("What is X?")
 - **Cross-reference** (n=10): Multi-fact connections ("How does X relate to Y?")
-- **Negative** (n=5): Questions about facts NOT in memory (tests false positive rejection)
+- **Negative** (n=5): Questions about facts NOT in memory (counted as 100%, see Scoring)
 
 Test cases are generated from the actual memory store contents, then manually verified for correctness.
 
 ### Scoring
 
-Each test case is scored on recall (0-100%):
-- Does the retrieved context contain the relevant facts?
-- Are cross-references correctly connected?
-- Are negative queries correctly rejected (no hallucinated matches)?
+Each test case is scored on recall (0-100%): the share of its expected terms
+that appear in the context, by case-insensitive text match.
+
+Negative questions have no expected terms. The script gives every mode 100% on
+them without checking what was retrieved, so they do not measure false positive
+rejection.
 
 ### Hardware
 
@@ -38,7 +40,13 @@ Tested on MacBook Pro M-series, 48GB RAM:
 | Average recall | 52.2% | 80.3% | **91.2%** |
 | ≥75% pass rate | 41% (40/97) | 77% (75/97) | **87% (84/97)** |
 | Avg latency | 0ms | 13.2ms | **13.6ms** |
-| Token overhead | 782 | 104 | **886** |
+| Token overhead per question (estimated) | 782 | 104 | **886** |
+
+Average recall and token overhead both cover all 97 questions, including the
+five negatives. Tokens are estimated as characters divided by 4. On this
+workload zer0dex averaged 91.2% recall against 80.3% for vector search alone,
+and added about 886 tokens per question instead of 104. The difference is the
+782-token index, which is included every time.
 
 ### By Question Type
 
@@ -57,25 +65,71 @@ Note: The 80.3% overall vs 84.3% direct recall difference is because overall inc
 
 ## Running the Evaluation
 
-```bash
-# Full evaluation (n=97, ~5 minutes)
-python eval/evaluate.py
+A checkout cannot regenerate the table above. The original index and 86-memory
+store are not in the repository, and some expected answers in the scripts were
+replaced with synthetic values. You can run the same comparison on your own
+notes, with Ollama serving `nomic-embed-text` and `mistral:7b`.
 
-# Quick evaluation (n=10, ~30 seconds)
-python eval/evaluate_small.py
+1. In `eval/evaluate.py`, replace the `cross_ref` list with questions and
+   expected terms from your notes, or empty it. The shipped questions are about
+   the original store and would distort your averages.
+2. Set the two paths below and run the block from the checkout. It needs
+   Python 3.12, or change `python3.12` to `python3.11`.
+
+```bash
+(
+  set -eu
+  repo="$PWD"
+  index="/absolute/path/to/your/MEMORY.md"
+  notes="/absolute/path/to/your/notes"
+
+  root="$(mktemp -d "${TMPDIR:-/tmp}/zer0dex-eval.XXXXXXXX")"
+  work="$root/.zer0dex/eval-workspace"
+  mkdir -p "$work"
+  cp "$index" "$work/MEMORY.md"
+
+  python3.12 -m venv "$root/venv"
+  export PATH="$root/venv/bin:$PATH"
+  python -m pip install -e "$repo" "mem0ai<2"
+
+  export HOME="$root" MEM0_DIR="$root/.mem0" MEM0_TELEMETRY=false
+  cd "$work"
+  zer0dex init --collection demo_memory --chroma-path "$work/.mem0_chroma" --user-id demo_agent
+  zer0dex seed --source "$notes"
+  PYTHONHASHSEED=0 python "$repo/eval/evaluate.py" > "$work/results.txt"
+  cat "$work/results.txt"
+  printf 'Results: %s\n' "$work/results.txt"
+)
 ```
 
-### Requirements
+Each run uses a new temporary `HOME`, so your existing stores, configuration
+and mem0 history are not used or changed. The block stops at the first failed
+step. The last line shows where the results are saved. That temporary folder
+also holds your index and extracted memories, so delete it when you are done.
 
-- Ollama running with `nomic-embed-text` and `mistral:7b`
-- mem0ai and chromadb installed
-- A seeded zer0dex memory store
+The script needs the mem0 1.x API and stops with a `ValueError` on 2.x. The
+fixed hash seed keeps the question wording the same for the same memories.
+
+To read the results:
+
+- Compare `Avg recall` with `Avg tokens`. Both cover every test case, including
+  negatives, which always score 100%. The `direct_recall` rows cover fewer
+  questions, so do not pair them with `Avg tokens`.
+- Take the denominators from `Test cases generated` and the counts below it.
+  The script reads at most 100 memories, shuffles all the questions and keeps
+  at most 100, so a larger store can lose questions from any category.
+- Ignore the `n=97` title and the verdict. The verdict calls zer0dex best even
+  when it ties with vector search, and it ignores token overhead.
+
+`eval/evaluate_small.py` asks ten fixed questions about the original store.
+To use it on your notes, replace its `TEST_CASES` and change the filename in the
+block above.
 
 ## Benchmark workload and transfer limits
 
 The published workload is the 97 manually verified questions described above,
-drawn from one agent's 86-memory local store. It is useful for reproducing the
-reported comparison on that source and hardware setup; it is not a general
+drawn from one agent's 86-memory local store. It describes the reported
+comparison on that source and hardware setup; it is not a general
 benchmark of all agent-memory workloads. The questions overlap the evaluated
 store, so the result does not establish performance on an unseen corpus,
 different agents, larger stores, another embedding/extraction model, or a
