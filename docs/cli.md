@@ -49,9 +49,8 @@ zer0dex add TEXT [--port PORT]
   extracted memories under the configured user ID. `--dry-run` lists chunks
   and exits 0 without requiring `mem0ai`, the Python Ollama client, or a
   running Ollama service. A missing source or first-use prerequisite exits 1.
-  A later seed does not reconcile removed or edited files. [Check a source
-  directory for changes](../README.md#did-a-decision-change-after-seeding)
-  with the standalone snapshot example.
+  A later seed does not reconcile removed or edited files. See [Check notes
+  for changes since seeding](#check-notes-for-changes-since-seeding).
 - `serve` loads the configured store and starts the loopback HTTP server.
   Foreground mode returns its server exit code. `--background` waits up to 30
   seconds for `/health`; it prints success only after that check passes, and
@@ -77,6 +76,53 @@ The defaults are collection `zer0dex`, user ID `agent`, port `18420`, storage
 `nomic-embed-text`, and extraction model `mistral:7b`. Change configuration
 deliberately after `init`; command-line options presently cover collection,
 storage, port, and user ID as shown above.
+
+## Check notes for changes since seeding
+
+If an answer looks out of date, check whether its source note changed after
+`seed`. The installed package does not include the checker. Read [the v0.1.4
+copy](https://github.com/hermes-labs-ai/zer0dex/blob/v0.1.4/examples/seed_drift.py),
+one file that uses only the Python standard library, then try it on sample
+notes in a new temporary folder:
+
+```bash
+(
+  set -eu
+  demo="$(mktemp -d "${TMPDIR:-/tmp}/zer0dex-drift.XXXXXXXX")"
+  cd "$demo"
+  printf 'Demo folder: %s\n' "$demo"
+  curl -fsSLO https://raw.githubusercontent.com/hermes-labs-ai/zer0dex/v0.1.4/examples/seed_drift.py
+
+  mkdir notes
+  printf 'Deploy to staging.\n' > notes/atlas.md
+  printf 'Use the old queue.\n' > notes/queue.md
+  printf 'Keep replies short.\n' > notes/style.md
+  python3 seed_drift.py snapshot notes seed.json
+  python3 seed_drift.py check notes seed.json
+
+  printf 'Deploy to production.\n' > notes/atlas.md
+  mv notes/queue.md .
+  printf 'Page the on-call first.\n' > notes/alerts.md
+  python3 seed_drift.py check notes seed.json
+)
+```
+
+The first check finds no changes. The second exits 1 and leaves out
+`style.md`, which did not change:
+
+```text
+Demo folder: /tmp/zer0dex-drift.a1B2c3D4
+{"recorded": 3}
+{"added": [], "changed": [], "removed": []}
+{"added": ["alerts.md"], "changed": ["atlas.md"], "removed": ["queue.md"]}
+```
+
+For your own notes, copy `seed_drift.py` out of the demo folder. Take the
+snapshot right after a successful seed, with the JSON file outside the notes
+directory, and run `check` later. Without that snapshot, the checker cannot
+show earlier edits. It never opens the store, so matching files do not prove
+what a query will return. The README covers [path rules and what to do when a
+note changed](../README.md#did-a-decision-change-after-seeding).
 
 ## Disposable workflow
 
