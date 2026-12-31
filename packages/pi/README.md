@@ -8,11 +8,19 @@ Was Atlas cleared for production, or just staging? Run `/zer0dex`, preview up to
 
 *Illustrative preview. The starter note records only the staging target. Check extra details such as dates and owners against the original.*
 
-## Install from source
+## Install the Pi extension
 
 Use [Pi](https://pi.dev/) in an interactive terminal with Node.js 22.19 or later and a running local zer0dex server. Tested with Pi 1.12.0 and zer0dex 0.1.4. Pi provides the terminal UI.
 
 **Already using zer0dex?** Keep your store and server. Review the [extension code](https://github.com/hermes-labs-ai/zer0dex/blob/main/packages/pi/extension.js) before installing. Pi extensions run with your user permissions.
+
+Install **one copy** of the extension. To install from npm, run:
+
+```sh
+pi install npm:@hermes-labs/zer0dex-pi
+```
+
+To install from source instead, run:
 
 ```sh
 git clone --depth 1 https://github.com/hermes-labs-ai/zer0dex.git
@@ -20,8 +28,6 @@ pi install ./zer0dex/packages/pi
 ```
 
 Keep that checkout in place. Pi loads the extension directly from it. If you already have a checkout with this extension, run `pi install ./packages/pi` from the repository root.
-
-Once the package is published on npm, you can instead use `pi install npm:@hermes-labs/zer0dex-pi`. Install only one copy.
 
 **Need a first store?** The [zer0dex quickstart](https://github.com/hermes-labs-ai/zer0dex#try-it-locally) seeds a Project Atlas note using Python 3.11 or 3.12, Ollama and two local models (`nomic-embed-text` and `mistral:7b`). Allow time for the model downloads. Set `MEM0_TELEMETRY=false` before setup to disable Mem0 usage reporting.
 
